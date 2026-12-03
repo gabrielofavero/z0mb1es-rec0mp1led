@@ -297,8 +297,8 @@ public static class GameplayPatcher
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.hud.HUD::Draw; VikingHUD::DrawMoonHealthBox; ZombiesWP7.TouchMgr::Update/DrawThumbpads",
                         OriginalHash,
-                        "apply the saved safe-area margins to the shared player HUD, moon health, fixed stick centers and pause draw/hit position",
-                        "mobile defaults on, desktop defaults off; relative touch origins and the gameplay viewport remain full-screen"),
+                        "apply safe-area margins and enlarge the player stats and pause glyph in portrait",
+                        "mobile safe area defaults on, desktop defaults off; landscape HUD sizes and relative touch origins retain their original geometry"),
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.map.MapMan::DrawClassicMapOverlay(SpriteBatch)",
                         OriginalHash,
@@ -756,6 +756,7 @@ public static class GameplayPatcher
                 throw new PreparationException($"Safe area HUD anchor differs at IL_{offset:x4}.");
             hud.Body.GetILProcessor().InsertAfter(anchor, Instruction.Create(OpCodes.Call, Target(hook)));
         }
+        PatchTopHud(module, display, hud, draw);
         var moon = module.Types.Single(type => type.FullName == "Viking_x86.vikinggame.hud.VikingHUD")
             .Methods.Single(method => method.Name == "DrawMoonHealthBox");
         var bottomEdges = moon.Body.Instructions.Where(item => item.OpCode == OpCodes.Ldfld &&
@@ -784,6 +785,125 @@ public static class GameplayPatcher
                     call.DeclaringType.FullName == "Port.Hooks.DesktopDisplay" && call.Name == hook) != count)
                 throw new PreparationException($"Safe area {type}.{method}/{hook} postcondition failed.");
         }
+    }
+
+    private static void PatchTopHud(ModuleDefinition module, Mono.Cecil.TypeDefinition display,
+        Mono.Cecil.MethodDefinition hud, Mono.Cecil.MethodDefinition touchOverlay)
+    {
+        var batch = hud.Body.Instructions.Single(item => item.Offset == 0x0040);
+        if (batch.OpCode != OpCodes.Callvirt || batch.Operand is not MethodReference begin ||
+            begin.FullName != "System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState)")
+            throw new PreparationException("Top HUD batch anchor differs.");
+        var glyphSize = touchOverlay.Body.Instructions.Single(item => item.Offset == 0x0041);
+        if (glyphSize.OpCode != OpCodes.Ldc_R4 || !Equals(glyphSize.Operand, 6f))
+            throw new PreparationException("Pause glyph size anchor differs.");
+
+        var beginTransformed = module.ImportReference(display.Methods.Single(method => method.Name == "Begin" &&
+            method.Parameters.Count == 8 && method.Parameters[^1].ParameterType.FullName == "Microsoft.Xna.Framework.Matrix"));
+        var sceneSize = module.ImportReference(display.Methods.Single(method => method.Name == "get_SceneSize"));
+        var hudMargin = module.ImportReference(display.Methods.Single(method => method.Name == "get_HudMargin"));
+        var matrix = beginTransformed.Parameters[^1].ParameterType;
+        var vector = sceneSize.ReturnType;
+        var number = module.TypeSystem.Single;
+        var x = new FieldReference("X", number, vector);
+        var y = new FieldReference("Y", number, vector);
+        // Append a type so the game's original method tokens retain their order.
+        var topHud = new Mono.Cecil.TypeDefinition("Port", "TopHudLayout",
+            Mono.Cecil.TypeAttributes.NotPublic | Mono.Cecil.TypeAttributes.Abstract | Mono.Cecil.TypeAttributes.Sealed,
+            module.TypeSystem.Object);
+        module.Types.Add(topHud);
+        var scale = new Mono.Cecil.MethodDefinition("TopHudScale",
+            Mono.Cecil.MethodAttributes.Assembly | Mono.Cecil.MethodAttributes.Static, number);
+        topHud.Methods.Add(scale);
+        var size = new VariableDefinition(vector);
+        scale.Body.Variables.Add(size);
+        var il = scale.Body.GetILProcessor();
+        var originalSize = il.Create(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, sceneSize);
+        il.Emit(OpCodes.Stloc, size);
+        il.Emit(OpCodes.Ldloca, size);
+        il.Emit(OpCodes.Ldfld, y);
+        il.Emit(OpCodes.Ldloca, size);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ble_Un_S, originalSize);
+        il.Emit(OpCodes.Ldc_R4, 1.5f);
+        il.Emit(OpCodes.Ret);
+        il.Append(originalSize);
+        il.Emit(OpCodes.Ret);
+
+        var transform = new Mono.Cecil.MethodDefinition("TopHudTransform",
+            Mono.Cecil.MethodAttributes.Assembly | Mono.Cecil.MethodAttributes.Static, matrix);
+        transform.Parameters.Add(new ParameterDefinition(number));
+        topHud.Methods.Add(transform);
+        var viewport = new VariableDefinition(vector);
+        var margin = new VariableDefinition(vector);
+        var factor = new VariableDefinition(number);
+        var result = new VariableDefinition(matrix);
+        foreach (var local in new[] { viewport, margin, factor, result })
+            transform.Body.Variables.Add(local);
+        var createScale = new MethodReference("CreateScale", matrix, matrix);
+        for (var i = 0; i < 3; i++) createScale.Parameters.Add(new ParameterDefinition(number));
+        var max = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Max), [typeof(float), typeof(float)])!);
+        var clamp = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Clamp), [typeof(float), typeof(float), typeof(float)])!);
+        var nameWidth = hud.DeclaringType.Fields.Single(field => field.Name == "playerNameWidth");
+        il = transform.Body.GetILProcessor();
+        // Fit long names before the pause region while preserving the safe-area inset.
+        il.Emit(OpCodes.Call, sceneSize);
+        il.Emit(OpCodes.Stloc, viewport);
+        il.Emit(OpCodes.Call, hudMargin);
+        il.Emit(OpCodes.Stloc, margin);
+        il.Emit(OpCodes.Ldloca, viewport);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ldloca, margin);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ldc_R4, 2f);
+        il.Emit(OpCodes.Mul);
+        il.Emit(OpCodes.Sub);
+        il.Emit(OpCodes.Ldc_R4, 78f); // Pause inset, hit radius and gap.
+        il.Emit(OpCodes.Sub);
+        il.Emit(OpCodes.Ldc_R4, 225f); // Right edge of the score.
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_R4, 3f); // Name text scale.
+        il.Emit(OpCodes.Mul);
+        il.Emit(OpCodes.Ldc_R4, 43f); // Lives alignment offset.
+        il.Emit(OpCodes.Add);
+        il.Emit(OpCodes.Call, max);
+        il.Emit(OpCodes.Div);
+        il.Emit(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, scale);
+        il.Emit(OpCodes.Call, clamp);
+        il.Emit(OpCodes.Stloc, factor);
+        il.Emit(OpCodes.Ldloc, factor);
+        il.Emit(OpCodes.Ldloc, factor);
+        il.Emit(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, createScale);
+        il.Emit(OpCodes.Stloc, result);
+        foreach (var (axis, translation) in new[] { (x, "M41"), (y, "M42") })
+        {
+            il.Emit(OpCodes.Ldloca, result);
+            il.Emit(OpCodes.Ldloca, margin);
+            il.Emit(OpCodes.Ldfld, axis);
+            il.Emit(OpCodes.Ldc_R4, 1f);
+            il.Emit(OpCodes.Ldloc, factor);
+            il.Emit(OpCodes.Sub);
+            il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Stfld, new FieldReference(translation, number, matrix));
+        }
+        il.Emit(OpCodes.Ldloc, result);
+        il.Emit(OpCodes.Ret);
+
+        // Use the existing scene-transform Begin overload just for the player stats batch.
+        il = hud.Body.GetILProcessor();
+        for (var i = 0; i < 4; i++) il.InsertBefore(batch, il.Create(OpCodes.Ldnull));
+        il.InsertBefore(batch, il.Create(OpCodes.Ldsfld, nameWidth));
+        il.InsertBefore(batch, il.Create(OpCodes.Call, transform));
+        batch.OpCode = OpCodes.Call;
+        batch.Operand = beginTransformed;
+
+        il = touchOverlay.Body.GetILProcessor();
+        var pauseScale = il.Create(OpCodes.Call, scale);
+        il.InsertAfter(glyphSize, pauseScale);
+        il.InsertAfter(pauseScale, il.Create(OpCodes.Mul));
     }
 
     private static void PatchTouchOverlays(ModuleDefinition module, ModuleDefinition hooks)

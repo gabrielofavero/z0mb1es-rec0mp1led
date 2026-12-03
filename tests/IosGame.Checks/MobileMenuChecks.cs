@@ -110,6 +110,7 @@ internal static class MobileMenuChecks
         void Set(string name, object? value) => hooks.GetField(name, statics)!.SetValue(null, value);
         void Invoke(string name) => hooks.GetMethod(name, statics)!.Invoke(null, null);
         CheckSafeArea();
+        CheckTopHud(assembly);
         Set("mobile", true);
         var managementRequests = 0;
         DesktopDisplay.ReimportRequested = () => managementRequests++;
@@ -396,6 +397,45 @@ internal static class MobileMenuChecks
         Assert(DesktopDisplay.SafePausePosition(560, 30) == new Vector2(560, 30) &&
             DesktopInput.VirtualStickCenter(new Vector2(600, 360), 0.75f, false) == new Vector2(90, 270), "Disabled safe area changed layout.");
         Console.WriteLine("SAFE_AREA_OK; host defaults; legacy save migration; explicit choice persistence; HUD/overlay/input margins; full-screen pointer input");
+    }
+
+    private static void CheckTopHud(Assembly assembly)
+    {
+        const BindingFlags statics = BindingFlags.Static | BindingFlags.NonPublic;
+        var hud = assembly.GetType("Port.TopHudLayout", true)!;
+        var scale = hud.GetMethod("TopHudScale", statics)!;
+        var transform = hud.GetMethod("TopHudTransform", statics)!;
+        var scene = typeof(DesktopDisplay).GetField("sceneSize", statics)!;
+        var previousScene = scene.GetValue(null);
+        try
+        {
+            foreach (var size in new[] { (600, 360), (600, 1300), (600, 800), (900, 414) })
+            {
+                scene.SetValue(null, size);
+                var portrait = size.Item2 > size.Item1;
+                var glyphScale = (float)scale.Invoke(null, null)!;
+                if (glyphScale != (portrait ? 1.5f : 1f))
+                    throw new Exception("Pause glyph scale does not follow the current orientation.");
+                var margin = DesktopDisplay.HudMargin;
+                foreach (var width in new[] { 60f, 112f })
+                {
+                    var stats = (Matrix)transform.Invoke(null, [width])!;
+                    if (!portrait && stats != Matrix.Identity)
+                        throw new Exception("Landscape HUD changed after switching orientation.");
+                    if (portrait && (stats.M11 <= 1f || stats.M11 != stats.M22 ||
+                        Vector2.Distance(Vector2.Transform(margin, stats), margin) > 0.001f))
+                        throw new Exception("Portrait HUD did not enlarge uniformly inside the safe area.");
+                    var statsRight = Vector2.Transform(new Vector2(margin.X + Math.Max(225f, 43f + 3f * width), 0), stats).X;
+                    if (statsRight > size.Item1 - margin.X - 70f)
+                        throw new Exception("A wide HUD overlaps the pause target.");
+                }
+            }
+        }
+        finally
+        {
+            scene.SetValue(null, previousScene);
+        }
+        Console.WriteLine("TOP_HUD_OK; larger portrait stats and pause glyph; landscape identity; safe margins and long names");
     }
 
     private static void CheckPlayerName(Assembly assembly)
