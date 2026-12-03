@@ -118,8 +118,24 @@ internal static class MobileMenuChecks
         hooks.GetMethod("AttachSettingsMenu", statics, [typeof(Assembly)])!.Invoke(null, [assembly]);
         var settings = levels[5]!;
         var text = itemType.GetField("text", instances)!;
+        var isChecked = itemType.GetField("ischecked", instances)!;
+        var player = Activator.CreateInstance(Type("ZombiesWP7.player.Player"))!;
+        Type("ZombiesWP7.Game1").GetField("player", statics)!.SetValue(null, player);
+        var playerSettings = player.GetType().GetField("settings", instances)!.GetValue(player)!;
+        var relativeControls = playerSettings.GetType().GetField("relativeControls", instances)!;
+        var showTouchpads = playerSettings.GetType().GetField("showTouchPads", instances)!;
+        var settingsClick = settings.GetType().GetMethod("Click", instances)!;
+        var setFromPlayer = settings.GetType().GetMethod("SetFromPlayer", instances)!;
         object[] Items() => ((Array)itemField.GetValue(settings)!).Cast<object>().ToArray();
         string[] Labels() => Items().Select(item => (string)text.GetValue(item)!).ToArray();
+        void CheckTouchpadCheckboxes(bool relative, bool visible)
+        {
+            var rows = Items();
+            Assert((bool)isChecked.GetValue(rows[0])! == relative &&
+                (bool)relativeControls.GetValue(playerSettings)! == relative, "Relative Controls checkmark or player setting differs.");
+            Assert((bool)isChecked.GetValue(rows[1])! == visible &&
+                (bool)showTouchpads.GetValue(playerSettings)! == visible, "Show Touchpads checkmark or player setting differs.");
+        }
         void CheckStaggeredRows()
         {
             var visible = Items().Where(row => ((Vector2)location.GetValue(row)!).X > -900).ToArray();
@@ -220,7 +236,21 @@ internal static class MobileMenuChecks
             Click("1NPUT");
             Click("T0UCHPADS");
             CheckAnimatedRows(Items());
-            Assert(DesktopDisplay.IsTouchpadPage && Labels().Any(label => label.StartsWith("TOUCHPAD SIZE:")), "Modified touchpad settings missing.");
+            var touchpadLabels = Labels();
+            Assert(DesktopDisplay.IsTouchpadPage && touchpadLabels.Length == 4 &&
+                touchpadLabels[0] == "RELATIVE CONTR0LS" && touchpadLabels[1] == "SH0W T0UCHPADS" &&
+                touchpadLabels[2].StartsWith("TOUCHPAD SIZE:") && touchpadLabels[3] == "BACK", "Modified touchpad settings missing.");
+            settingsClick.Invoke(settings, [touchpadLabels[0]]);
+            CheckTouchpadCheckboxes(true, false);
+            settingsClick.Invoke(settings, [touchpadLabels[1]]);
+            CheckTouchpadCheckboxes(true, true);
+            settingsClick.Invoke(settings, [touchpadLabels[0]]);
+            CheckTouchpadCheckboxes(false, true);
+            setFromPlayer.Invoke(settings, null);
+            CheckTouchpadCheckboxes(false, true);
+            settingsClick.Invoke(settings, [touchpadLabels[1]]);
+            CheckTouchpadCheckboxes(false, false);
+            Assert(!(bool)isChecked.GetValue(Items()[2])!, "A checkbox click changed the Touchpad Size row.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings) && DesktopDisplay.IsTouchPage, "Touchpads Back failed.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings) && DesktopDisplay.IsGameplayPage, "Input Back failed.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings), "Gameplay Back failed.");

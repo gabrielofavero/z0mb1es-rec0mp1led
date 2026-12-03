@@ -12,6 +12,7 @@ namespace Port.Prepare;
 /// <summary>Applies guarded desktop call adaptations to a verified prepared DLL.</summary>
 public static class GameplayPatcher
 {
+    private const string SettingsCheckboxItemsField = "originalCheckboxItems";
     private const string OriginalHash = "7b819cb562826ae4d2592ff741877e76da0e57bfbe48192aabb79319fdb36823";
     private const string DebugHooksHash = "a3d593da7e7e00dba15e4b7e95053084bbcaa04ff69493b31f3ad8b150cd4afb";
     private const string ReleaseHooksHash = "3f1ea01ade0989545a8bf1335ea7c3475bc3b024823545eef267306a035e3ee4";
@@ -287,7 +288,7 @@ public static class GameplayPatcher
                         "0x060000cf ZombiesWP7.Game1::Draw(); 0x060002c4/2c5 IMAK3Z0MB1EGAEM.menu.Settings::Click/Cancel",
                         GameDrawHash + "/" + SettingsClickHash + "/" + SettingsCancelHash,
                         "draw on a full-resolution scene target through transformed SpriteBatch calls and route native Display page actions to Port.Hooks.DesktopDisplay",
-                        "original game coordinates and Settings actions remain intact while imported art retains source detail"),
+                        "preserve original game coordinates and artwork detail, and bind Settings checkboxes to their original items across subpages"),
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.menu.MenuLevel::Draw/Update; SceneEdit.scene.SceneMgr::DrawLayers",
                         OriginalHash,
@@ -1026,8 +1027,9 @@ public static class GameplayPatcher
             edge.Operand = Target("EndlessMaskBottomEdge", 0);
         }
 
-        var click = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c4);
+        var settings = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings");
+        var click = settings.Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c4);
+        PatchSettingsCheckboxItems(settings, click);
         var first = click.Body.Instructions.First();
         if (first.OpCode != OpCodes.Ldarg_1 || click.Parameters.Count != 1 ||
             click.Parameters[0].ParameterType.FullName != "System.String")
@@ -1039,8 +1041,7 @@ public static class GameplayPatcher
         il.InsertBefore(first, il.Create(OpCodes.Brfalse, first));
         il.InsertBefore(first, il.Create(OpCodes.Ret));
 
-        var cancel = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c5);
+        var cancel = settings.Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c5);
         var cancelFirst = cancel.Body.Instructions.First();
         if (cancelFirst.OpCode != OpCodes.Ldsfld || cancel.Parameters.Count != 0)
             throw new PreparationException("Original Settings.Cancel anchor differs.");
@@ -1065,14 +1066,48 @@ public static class GameplayPatcher
         il.InsertBefore(itemClickFirst, il.Create(OpCodes.Ret));
     }
 
+    private static void PatchSettingsCheckboxItems(Mono.Cecil.TypeDefinition settings, Mono.Cecil.MethodDefinition click)
+    {
+        var items = settings.BaseType.Resolve().Fields.Single(field => field.Name == "item");
+        var constructor = settings.Methods.Single(method => method.IsConstructor && !method.IsStatic);
+        var end = constructor.Body.Instructions.Last();
+        if (end.OpCode != OpCodes.Ret || end.Previous.OpCode != OpCodes.Stfld ||
+            end.Previous.Operand is not FieldReference assigned || assigned.FullName != items.FullName)
+            throw new PreparationException("Original Settings checkbox initialization differs.");
+
+        // Subpages replace MenuLevel.item. Keep the constructor's array for the legacy indexed handlers.
+        var originalItems = new Mono.Cecil.FieldDefinition(SettingsCheckboxItemsField,
+            Mono.Cecil.FieldAttributes.Private | Mono.Cecil.FieldAttributes.InitOnly, items.FieldType);
+        settings.Fields.Add(originalItems);
+        var il = constructor.Body.GetILProcessor();
+        il.InsertBefore(end, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(end, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(end, il.Create(OpCodes.Ldfld, items));
+        il.InsertBefore(end, il.Create(OpCodes.Stfld, originalItems));
+
+        var setFromPlayer = settings.Methods.Single(method => method.Name == "SetFromPlayer");
+        foreach (var (method, expectedReads) in new[] { (click, 20), (setFromPlayer, 5) })
+        {
+            var reads = method.Body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Ldfld &&
+                instruction.Operand is FieldReference field && field.FullName == items.FullName).ToArray();
+            if (reads.Length != expectedReads)
+                throw new PreparationException($"Original Settings.{method.Name} checkbox reads differ.");
+            foreach (var read in reads) read.Operand = originalItems;
+        }
+    }
+
     private static void VerifyDisplay(ModuleDefinition module)
     {
         var draw = module.Types.Single(type => type.FullName == "ZombiesWP7.Game1")
             .Methods.Single(method => method.Name == "Draw");
-        var click = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.Name == "Click");
-        var cancel = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.Name == "Cancel");
+        var settings = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings");
+        var click = settings.Methods.Single(method => method.Name == "Click");
+        var cancel = settings.Methods.Single(method => method.Name == "Cancel");
+        foreach (var (method, expectedReads) in new[]
+                 { (click, 20), (settings.Methods.Single(method => method.Name == "SetFromPlayer"), 5) })
+            if (method.Body.Instructions.Count(instruction => instruction.OpCode == OpCodes.Ldfld &&
+                instruction.Operand is FieldReference field && field.Name == SettingsCheckboxItemsField) != expectedReads)
+                throw new PreparationException($"Settings.{method.Name} checkbox binding postcondition failed.");
         foreach (var name in new[] { "BeginFrame", "EndFrame" })
             if (draw.Body.Instructions.Count(item => item.Operand is MethodReference method &&
                 method.DeclaringType.FullName == "Port.Hooks.DesktopDisplay" && method.Name == name) != 1)
