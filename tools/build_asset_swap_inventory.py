@@ -21,7 +21,7 @@ PHONE = ROOT / "private/original-xap"
 XBOX_Z = ROOT / "private/asset-comparison/xnb-unpacked-zombies"
 XBOX_V = ROOT / "private/asset-comparison/xnb-unpacked-viking"
 STEAM = pathlib.Path("D:/Program Files (x86)/Steam/steamapps/common/IMAGWZII")
-PARSER = ROOT.parent / "xna-to-fna-asset-extractor/xnb_parse"
+PARSER = ROOT / "tools/vendor/xnb_parse"
 
 
 def sha256(path: pathlib.Path) -> str:

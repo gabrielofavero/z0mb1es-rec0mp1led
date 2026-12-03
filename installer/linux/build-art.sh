@@ -1,10 +1,10 @@
 #!/bin/sh
-# Run on Linux x64 with Python 3.8, numpy 1.24.4, Pillow 10.4.0,
-# PyInstaller 6.10.0 and the sibling xnb_parse checkout available.
+# Run on Linux x64 with Python 3.8, NumPy 1.24.4, Pillow 10.4.0
+# and PyInstaller 6.10.0.
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-parser="$repo/../xna-to-fna-asset-extractor/xnb_parse"
-[ -d "$parser/xnb_parse" ] || { echo 'Missing sibling xnb_parse checkout' >&2; exit 1; }
+parser="$repo/tools/vendor/xnb_parse"
+[ -f "$parser/xnb_parse/xnb_reader.py" ] || { echo 'Missing vendored xnb_parse source' >&2; exit 1; }
 cd "$repo"
 "${PYTHON:-python3}" -m PyInstaller --noconfirm --clean --onefile --name Port.AssetImporter \
   --distpath "$repo/private/linux-art/dist" --workpath "$repo/private/linux-art/build" \

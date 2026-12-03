@@ -71,6 +71,7 @@ with tempfile.TemporaryDirectory(prefix='z0mb1es-macos-') as temporary:
     shutil.copy2(repo / 'tools/audio-converter/vendor/gameframe-wma/LICENSE-APACHE', notices / 'gameframe-wma-LICENSE-APACHE')
     shutil.copy2(repo / 'tools/audio-converter/vendor/gameframe-wma/THIRD_PARTY.md', notices / 'gameframe-wma-THIRD-PARTY.txt')
     shutil.copy2(repo / 'tools/audio-converter/vendor/qoaudio/LICENSE', notices / 'qoaudio-LICENSE')
+    shutil.copy2(repo / 'tools/vendor/xnb_parse/LICENSE', notices / 'xnb-parse-LICENSE')
     for path in app.rglob('*'):
         if path.is_file() and (path.suffix.lower() in ('.xap', '.xnb', '.wma', '.ogg', '.qoa')
                                or path.name == 'ZombiesWP7.dll'):

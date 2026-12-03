@@ -2,8 +2,8 @@
 # Build the optional art importer with the pinned Python requirements on macOS.
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-parser="$repo/../xna-to-fna-asset-extractor/xnb_parse"
-test -d "$parser/xnb_parse" || { echo 'Missing sibling xnb_parse checkout' >&2; exit 1; }
+parser="$repo/tools/vendor/xnb_parse"
+test -f "$parser/xnb_parse/xnb_reader.py" || { echo 'Missing vendored xnb_parse source' >&2; exit 1; }
 cd "$repo"
 "${PYTHON:-python3}" -m PyInstaller --noconfirm --clean --onefile --name Port.AssetImporter \
   --distpath "$repo/private/macos-inputs" --workpath "$repo/private/macos-art/build" \

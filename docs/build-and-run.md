@@ -1,6 +1,6 @@
 # Build and run Z0MB1ES
 
-This guide covers the **1.1.0** game on Windows, macOS, Linux, Android, and iOS. Run commands from the repository root. PowerShell examples require PowerShell 7; `sh` examples run on the named Unix host. Replace example source paths with your own files.
+This guide covers the game on Windows, macOS, Linux, Android, and iOS. Run commands from the repository root. PowerShell examples require PowerShell 7; `sh` examples run on the named Unix host. Replace example source paths with your own files.
 
 An **importer build** contains the port and its dependencies, but no original game assets. The player supplies the supported Windows Phone XAP during installation or first launch. A **prepared build** includes the locally prepared game and assets: on desktop these are files beside the executable, and the personal iOS variant embeds them inside the IPA. Optional enhanced artwork is separate from the phone assets required to play.
 
@@ -79,7 +79,7 @@ CARGO_TARGET_DIR=out/audio-converter cargo build --release --offline \
 
 Output is `out/audio-converter/release/port-audio-converter.exe` on Windows and `out/audio-converter/release/port-audio-converter` on Unix. Windows checks it against [config/content-tools.json](../config/content-tools.json). macOS/Linux record its platform-specific hash. iOS uses its separate native converter recipe below.
 
-For personal preparation, supply the exact supported phone XAP identified by [config/supported-versions.json](../config/supported-versions.json). The default developer path is `game/Z0MB1ES (on teh ph0ne) v1.0.0.0.xap`. The original phone game's `1.0.0.0` version is independent of this port's `1.1.0` release.
+For personal preparation, supply the exact supported phone XAP identified by [config/supported-versions.json](../config/supported-versions.json). The default developer path is `game/Z0MB1ES (on teh ph0ne) v1.0.0.0.xap`. The original phone game's `1.0.0.0` version is independent of the port release version.
 
 Keep original packages and prepared game material in ignored `game/` or `private/` locations. Standard desktop/mobile importer package audits reject embedded game content. There is no asset-inclusive Windows/macOS/Linux installer switch.
 
@@ -87,7 +87,7 @@ Keep original packages and prepared game material in ignored `game/` or `private
 
 ### Importer installer
 
-In addition to shared prerequisites, install Inno Setup with `ISCC.exe` available, Python **3.12.1**, Pillow **12.3.0**, and NumPy **2.5.1**. The installer expects PyInstaller **6.22.3** under `private/tooling/pyinstaller/`, including its distribution metadata and license files. The sibling checkout `../xna-to-fna-asset-extractor/xnb_parse` must be at commit `cc3aef8fff4be1320068a78001795e7e1c8bd548`.
+In addition to shared prerequisites, install Inno Setup with `ISCC.exe` available, Python **3.12.1**, Pillow **12.3.0**, and NumPy **2.5.1**. The installer expects PyInstaller **6.22.3** under `private/tooling/pyinstaller/`, including its distribution metadata and license files. It uses the [vendored `xnb_parse` package](../tools/vendor/xnb_parse/README.md). The optional `-XnbParseRoot` argument accepts a checkout of the same reviewed revision.
 
 Supply the .NET **10.0.10** runtime packs pinned in `installer/config/runtime-packs.json`; the script verifies their archives in the user's NuGet package cache after restore. `-RuntimePackSource` can point to a package directory or NuGet source.
 
@@ -105,12 +105,12 @@ build-installer -AudioConverterPath 'out/audio-converter/release/port-audio-conv
     -PyInstallerRoot 'private/tooling/pyinstaller'
 ```
 
-Output: `installer/out/Z0MB1ES-1.1.0-x64-windows.exe`. It includes the runtime, converter, and artwork importer. The player's machine does not need .NET, Python, Rust, or an SDK. The XAP and optional art are selected during installation.
+Output: `installer/out/Z0MB1ES-1.1.1-x64-windows.exe`. It includes the runtime, converter, and artwork importer. The player's machine does not need .NET, Python, Rust, or an SDK. The XAP and optional art are selected during installation.
 
 Run setup from PowerShell using its explicit output path:
 
 ```powershell
-run-installer -InstallerPath 'installer/out/Z0MB1ES-1.1.0-x64-windows.exe'
+run-installer -InstallerPath 'installer/out/Z0MB1ES-1.1.1-x64-windows.exe'
 ```
 
 After installation, use the Z0MB1ES shortcut. The [Windows installer guide](../installer/README.md) documents silent installation and optional artwork switches.
@@ -143,7 +143,7 @@ Use an Apple Silicon Mac, the shared SDK/FNA setup, Python 3, Rust 1.100.0, and 
 
 Provide the four reviewed ARM64 libraries in `out/deps/native/osx-arm64/`: `libSDL3.0.dylib`, `libFNA3D.0.dylib`, `libFAudio.0.dylib`, and `libtheorafile.dylib`. Their exact hashes are in the macOS pin file; the source is the FNA Apple daily archive dated 2026-11-06. Provide the pinned .NET 10.0.10 macOS runtime/host/ASP.NET runtime packages in `out/deps/cache/`.
 
-For the frozen artwork importer, initialize the sibling `xnb_parse` checkout and install [the importer requirements](../installer/linux/requirements-build.txt) into the selected Python environment. The recorded macOS environment uses Python 3.9.6 and macholib 1.16.4. Then:
+For the frozen artwork importer, install [the importer requirements](../installer/linux/requirements-build.txt) into the selected Python environment. The script uses the vendored `xnb_parse` package. The recorded macOS environment uses Python 3.9.6 and macholib 1.16.4. Then:
 
 ```sh
 sh installer/macos/build-art.sh
@@ -212,7 +212,7 @@ Extract and verify Linux native libraries:
 python3 installer/linux/bootstrap-native.py
 ```
 
-Build the artwork importer in an Ubuntu 20.04 x64 environment with Python **3.8.10**, the sibling `xnb_parse` checkout, and the pinned requirements:
+Build the artwork importer in an Ubuntu 20.04 x64 environment with Python **3.8.10** and the pinned requirements. The script uses the vendored `xnb_parse` package.
 
 ```sh
 python3 -m pip install -r installer/linux/requirements-build.txt
@@ -240,15 +240,15 @@ Use `build-game` in that shell to publish the host/tools without packaging. Afte
 
 Keep the ABI checker as a directory publish: it needs its runtime assembly catalog. Packaging builds the Rust converter and writes:
 
-- `out/linux/packages/Z0MB1ES-1.1.0-x64-linux.deb`
-- `out/linux/packages/Z0MB1ES-1.1.0-x64-linux.rpm`
+- `out/linux/packages/Z0MB1ES-1.1.1-x64-linux.deb`
+- `out/linux/packages/Z0MB1ES-1.1.1-x64-linux.rpm`
 
 On the matching distribution, install one package:
 
 ```sh
-sudo apt install ./out/linux/packages/Z0MB1ES-1.1.0-x64-linux.deb
+sudo apt install ./out/linux/packages/Z0MB1ES-1.1.1-x64-linux.deb
 # Or, on an RPM distribution:
-sudo dnf install ./out/linux/packages/Z0MB1ES-1.1.0-x64-linux.rpm
+sudo dnf install ./out/linux/packages/Z0MB1ES-1.1.1-x64-linux.rpm
 ```
 
 Launch from the desktop menu or terminal:
@@ -350,7 +350,7 @@ Use `--linux` or `--macos` for the normal installed import/reimport coordinator.
 
 Enhanced artwork is optional. Importer builds accept the supported I MAED Steam source or Xbox 360 package, and the supported Time Viking Xbox 360 package. Mobile Steam imports use a ZIP containing the matching executable and `Content` directory. The executable is verified as an input, not launched.
 
-For desktop personal builds, prepare artwork from the CLI after extracting a phone reference. Build `tools/decode_360_xnb` as well if it is not already built, and provide Python, Pillow, NumPy, and the sibling `xnb_parse` checkout:
+For desktop personal builds, prepare artwork from the CLI after extracting a phone reference. Build `tools/decode_360_xnb` as well if it is not already built, and provide Python, Pillow, and NumPy. The CLI uses the vendored `xnb_parse` package.
 
 ```sh
 dotnet build tools/decode_360_xnb -c Release --source out/deps/cache -p:NuGetAudit=false
@@ -391,7 +391,7 @@ The NDK override is passed to a native build helper; use an absolute path if you
 
 The bootstrap installs .NET 10.0.302 and Android workload **36.1.2** into `out/android/`. The build creates separate Android hooks/artwork/preparation inputs, builds the native QOA converter, publishes the APK, audits it, and verifies its signature. It does not need a XAP or artwork source on the build host.
 
-Output: `out/android/Z0MB1ES-1.1.0-arm64-android.apk`. The app ID is `org.z0mb1es.recompiled`; it requires ARM64, Android API **24+**, and OpenGL ES **3**. Back up `private/android/signing/experimental.keystore` and `password.txt` together; updates need the same signing identity. Their historical filenames do not change the displayed app name.
+Output: `out/android/Z0MB1ES-1.1.1-arm64-android.apk`. The app ID is `org.z0mb1es.recompiled`; it requires ARM64, Android API **24+**, and OpenGL ES **3**. Back up `private/android/signing/experimental.keystore` and `password.txt` together; updates need the same signing identity. Their historical filenames do not change the displayed app name.
 
 Install/start from PowerShell with a connected device authorized for USB debugging:
 
