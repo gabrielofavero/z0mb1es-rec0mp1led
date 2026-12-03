@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+    <filter id="red-glow" x="-70%" y="-70%" width="240%" height="240%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5" /></filter>
+    <filter id="reflection-blur" x="-60%" y="-200%" width="220%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11 8" /></filter>
+    <linearGradient id="face-gradient" x1="0" y1="233" x2="0" y2="254" gradientUnits="userSpaceOnUse"><stop stop-color="#790000" /><stop offset="1" stop-color="#690000" /></linearGradient>
+    <path id="creature-shape" d="M212 217H243V223H248V259H243V264H212V259H206V223H212Z" />
+  </defs>
+  <rect id="background" width="1024" height="1024" fill="#000000" /><g transform="translate(-2756.8 -2979.8) scale(14.4)"><g id="red-creature">
+    <use xlink:href="#creature-shape" fill="#ff0000" opacity=".65" filter="url(#red-glow)" />
+    <use xlink:href="#creature-shape" fill="#ff0000" />
+    <g fill="url(#face-gradient)"><rect x="217" y="233" width="5" height="5" /><rect x="233" y="233" width="5" height="5" /><rect x="217" y="243" width="21" height="11" /></g>
+  </g>
+  </g><g transform="translate(-850 -1134) scale(6)"><ellipse id="red-reflection" cx="227" cy="339" rx="35" ry="8" fill="#d50000" opacity=".8" filter="url(#reflection-blur)" />
+</g></svg>
