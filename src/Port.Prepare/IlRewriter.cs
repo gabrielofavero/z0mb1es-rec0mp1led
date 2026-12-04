@@ -24,6 +24,9 @@ public static class IlRewriter
     private const string LinuxFnaHash = "67698ea803a4d028ba3bfcff9b7ebd3d6dc1c70f6e00325537f6ceb40dd5ecc3";
     private const string VibrationAbiReportHash = "a344bb79019f37663312badfe8bd35ac6ccf2acabc96fb58753cc83f99b56d91";
     private const string IosVibrationAbiReportHash = "91af1af552c3a0f45a53a0840a0d3facf34d34f4e650bbbd9fd8fa217066ca5e";
+    // These reports differ from the XAP-based Apple reports only in the inventory hash.
+    private const string MacExtractedDllAbiReportHash = "c36796962f3a10d5fc05ccf97b0c8a5e9851d641e5732274030581b1708d83aa";
+    private const string IosExtractedDllAbiReportHash = "03f3bc1ded8e8d5a3ad89d57fe6ea08e266c3b4928145d95cf936ffb61c426e9";
     private const string AbiReportHash = "2edec771cbbf30e59541ed851e1865463fc26c26a5c79bb54bbc69228301bd44";
     private const string BridgeAbiReportHash = "27dedb6dc2aa1f2b8a32a4f4f82969400091466554253c67f861b8ff9c7dedc6";
     private const string CurrentBridgeAbiReportHash = "d66bb2521301141ccc056d9b79a138cd8ad3457d468d80a64a17105fc1f608a0";
@@ -76,7 +79,7 @@ public static class IlRewriter
         var root = document.RootElement;
         var reportHash = Hash(reportPath);
         var fnaHash = Hash(fnaPath);
-        if (reportHash is not (AbiReportHash or BridgeAbiReportHash or CurrentBridgeAbiReportHash or LatestBridgeAbiReportHash or RestartBridgeAbiReportHash or RestoredBridgeAbiReportHash or PictureButtonAbiReportHash or SessionAbiReportHash or UpdatedBridgeAbiReportHash or PlatformAbiReportHash or LinuxAbiReportHash or CurrentLinuxAbiReportHash or CurrentWindowsAbiReportHash or AudioConverterWindowsAbiReportHash or MacAbiReportHash or CurrentMacAbiReportHash or StableMacAbiReportHash or IosAbiReportHash or VibrationAbiReportHash or IosVibrationAbiReportHash) ||
+        if (reportHash is not (AbiReportHash or BridgeAbiReportHash or CurrentBridgeAbiReportHash or LatestBridgeAbiReportHash or RestartBridgeAbiReportHash or RestoredBridgeAbiReportHash or PictureButtonAbiReportHash or SessionAbiReportHash or UpdatedBridgeAbiReportHash or PlatformAbiReportHash or LinuxAbiReportHash or CurrentLinuxAbiReportHash or CurrentWindowsAbiReportHash or AudioConverterWindowsAbiReportHash or MacAbiReportHash or CurrentMacAbiReportHash or StableMacAbiReportHash or IosAbiReportHash or VibrationAbiReportHash or IosVibrationAbiReportHash or MacExtractedDllAbiReportHash or IosExtractedDllAbiReportHash) ||
             root.GetProperty("schemaVersion").GetInt32() != 1 ||
             root.GetProperty("input").GetProperty("dllSha256").GetString() != OriginalDllHash ||
             root.GetProperty("input").GetProperty("fnaSha256").GetString() != fnaHash ||

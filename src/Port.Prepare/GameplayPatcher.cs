@@ -12,6 +12,7 @@ namespace Port.Prepare;
 /// <summary>Applies guarded desktop call adaptations to a verified prepared DLL.</summary>
 public static class GameplayPatcher
 {
+    internal static readonly Version ToolVersion = new(0, 15, 0);
     private const string SettingsCheckboxItemsField = "originalCheckboxItems";
     private const string OriginalHash = "7b819cb562826ae4d2592ff741877e76da0e57bfbe48192aabb79319fdb36823";
     private const string DebugHooksHash = "a3d593da7e7e00dba15e4b7e95053084bbcaa04ff69493b31f3ad8b150cd4afb";
@@ -252,7 +253,7 @@ public static class GameplayPatcher
                 "one call target is Port.Hooks; original method control flow is preserved");
             var manifest = prior with
             {
-                ToolVersion = "0.14.0",
+                ToolVersion = ToolVersion.ToString(),
                 PreparedSha256 = outputHash,
                 Plan = "pinned ABI rewrite plus guarded desktop media, input, storage, local achievements and offline leaderboards",
                 Patches = [.. prior.Patches, patch,

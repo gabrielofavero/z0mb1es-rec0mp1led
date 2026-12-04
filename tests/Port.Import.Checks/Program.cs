@@ -11,6 +11,11 @@ if (args.Length == 6 && args[0] == "--standalone-import")
     StandaloneImportChecks.Run(args[1], args[2], args[3], args[4], args[5]);
     return 0;
 }
+if (args is ["--apple-upgrade", var platform, var inputs, var previousAssets, var upgradeRoot])
+{
+    await AppleUpgradeChecks.RunAsync(platform, inputs, previousAssets, upgradeRoot);
+    return 0;
+}
 if (args.Length == 2 && args[0] == "--flow-only")
 {
     var testRoot = Path.GetFullPath(args[1]);

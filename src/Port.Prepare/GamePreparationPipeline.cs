@@ -28,6 +28,36 @@ public static class GamePreparationPipeline
         if (Path.Exists(work)) throw new IOException("Preparation workspace must be new.");
         // Reject unsupported input before creating any workspace files.
         var identity = PreparationEngine.ValidateXap(xap, cancellationToken);
+        var converter = Path.GetFullPath(tools.AudioConverter);
+        Directory.CreateDirectory(work);
+        var extraction = Path.Combine(work, "extraction");
+        stage?.Invoke("extract");
+        var extracted = PreparationEngine.Prepare(new PreparationRequest(xap, extraction),
+            extractionProgress, cancellationToken);
+        var originalRoot = Path.Combine(extracted.OutputDirectory, "original-xap");
+        var original = Path.Combine(originalRoot, "ZombiesWP7.dll");
+        var hooked = PrepareGameAssembly(original, work, tools, stage, cancellationToken, xap);
+        cancellationToken.ThrowIfCancellationRequested();
+        stage?.Invoke("content");
+        var content = Path.Combine(work, "content");
+        ContentPreparer.Prepare(originalRoot, content, converter,
+            tools.AudioConverterSha256, identity.XapSha256, contentProgress);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new GamePreparationResult(identity, originalRoot, hooked.OutputDirectory, content);
+    }
+
+    public static RewriteResult RefreshGameAssembly(string originalDll, string workspace,
+        GamePreparationTools tools, CancellationToken cancellationToken)
+    {
+        var work = Path.GetFullPath(workspace);
+        if (Path.Exists(work)) throw new IOException("Preparation workspace must be new.");
+        Directory.CreateDirectory(work);
+        return PrepareGameAssembly(Path.GetFullPath(originalDll), work, tools, null, cancellationToken);
+    }
+
+    private static RewriteResult PrepareGameAssembly(string original, string work, GamePreparationTools tools,
+        Action<string>? stage, CancellationToken cancellationToken, string? xap = null)
+    {
         var inspector = Path.GetFullPath(tools.Inspector);
         var checker = Path.GetFullPath(tools.AbiChecker);
         var rules = Path.GetFullPath(tools.AbiRulesDirectory);
@@ -35,18 +65,10 @@ public static class GamePreparationPipeline
         var fna = Path.GetFullPath(tools.FnaAssembly);
         var bridge = Path.GetFullPath(tools.BridgeAssembly);
         var hooks = Path.GetFullPath(tools.HooksAssembly);
-        var converter = Path.GetFullPath(tools.AudioConverter);
-        Directory.CreateDirectory(work);
-        var extraction = Path.Combine(work, "extraction");
         var evidence = Path.Combine(work, "evidence.json");
         var report = Path.Combine(work, "abi-report.json");
-        stage?.Invoke("extract");
-        var extracted = PreparationEngine.Prepare(new PreparationRequest(xap, extraction),
-            extractionProgress, cancellationToken);
-        var originalRoot = Path.Combine(extracted.OutputDirectory, "original-xap");
-        var original = Path.Combine(originalRoot, "ZombiesWP7.dll");
         stage?.Invoke("inspect");
-        Run(inspector, work, ["--json", "--xap", xap, "--output", evidence,
+        Run(inspector, work, ["--json", xap is null ? "--dll" : "--xap", xap ?? original, "--output", evidence,
             "--versions", versions], cancellationToken);
         stage?.Invoke("abi");
         Run(checker, work, ["--inventory", evidence, "--dll", original, "--fna", fna,
@@ -60,16 +82,9 @@ public static class GamePreparationPipeline
             Path.Combine(privateRoot, "rewrite"), plan, privateRoot);
         cancellationToken.ThrowIfCancellationRequested();
         stage?.Invoke("hook");
-        var hooked = GameplayPatcher.Apply(original,
+        return GameplayPatcher.Apply(original,
             Path.Combine(rewritten.OutputDirectory, "ZombiesWP7.dll"), hooks,
             Path.Combine(privateRoot, "hook"), privateRoot);
-        cancellationToken.ThrowIfCancellationRequested();
-        stage?.Invoke("content");
-        var content = Path.Combine(work, "content");
-        ContentPreparer.Prepare(originalRoot, content, converter,
-            tools.AudioConverterSha256, identity.XapSha256, contentProgress);
-        cancellationToken.ThrowIfCancellationRequested();
-        return new GamePreparationResult(identity, originalRoot, hooked.OutputDirectory, content);
     }
 
     private static void Run(string executable, string work, string[] arguments,

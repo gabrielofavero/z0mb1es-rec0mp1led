@@ -11,7 +11,7 @@ internal static class HostCoordinator
         GameData.CleanInterruptedImports();
         try
         {
-            var active = GameData.Store.TryOpen();
+            var active = GameData.Store.OpenForLaunch();
             if (active is null || GameData.ImportRequested || !FirstLaunchWarning.IsAcknowledged(GameData.Saves))
                 active = Setup(active, allowLaunch: true);
             if (active is null) return;

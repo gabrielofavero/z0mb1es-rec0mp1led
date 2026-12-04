@@ -7,9 +7,10 @@ public static class GameAnalysis
     public static int InspectCommand(string[] args) => EvidenceJson.Run(args);
     public static int AbiCommand(string[] args) => AbiCheck.Run(args);
 
-    public static void WriteInventory(string xap, string versions, string output)
+    public static void WriteInventory(string source, string versions, string output, bool extractedDll = false)
     {
-        if (EvidenceJson.RunChecked(["--xap", xap, "--output", output, "--versions", versions]) != 0)
+        if (EvidenceJson.RunChecked([extractedDll ? "--dll" : "--xap", source, "--output", output,
+                "--versions", versions]) != 0)
             throw new InvalidDataException("Game metadata inspection failed.");
     }
 

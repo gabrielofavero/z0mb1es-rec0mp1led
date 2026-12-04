@@ -161,8 +161,8 @@ bash ./dev.sh --platform mac build-installer
 
 Outputs in `out/macos/packages/`:
 
-- `Z0MB1ES-1.1.0-arm64-macos.app`
-- `Z0MB1ES-1.1.0-arm64-macos.pkg`
+- `Z0MB1ES-1.1.1-arm64-macos.app`
+- `Z0MB1ES-1.1.1-arm64-macos.pkg`
 
 The script builds the Rust converter, publishes self-contained game/tools, checks native dependencies, and assembles the app and installer. Archive an existing app output before reusing the same destination, or choose a fresh one:
 
@@ -173,8 +173,8 @@ bash ./dev.sh --platform mac build-installer --output out/macos/rebuilt-packages
 Open the uninstalled app or install the package:
 
 ```sh
-open out/macos/packages/Z0MB1ES-1.1.0-arm64-macos.app
-open out/macos/packages/Z0MB1ES-1.1.0-arm64-macos.pkg
+open out/macos/packages/Z0MB1ES-1.1.1-arm64-macos.app
+open out/macos/packages/Z0MB1ES-1.1.1-arm64-macos.pkg
 ```
 
 The installed app is `/Applications/Z0MB1ES.app`. Terminal launches can use either:
@@ -470,7 +470,7 @@ source ./dev.sh --platform ios
 build-game
 ```
 
-Output: `src/Port.IosGame/bin/Release/net10.0-ios26.0/ios-arm64/Z0MB1ES-1.1.0-arm64-ios.ipa`. The script stages inputs, rebuilds the app, checks the actual packaged managed code, and runs the content-free IPA audit. It reads no phone XAP or optional artwork as build inputs. The runtime uses the interpreter for the dynamically prepared game.
+Output: `src/Port.IosGame/bin/Release/net10.0-ios26.0/ios-arm64/Z0MB1ES-1.1.1-arm64-ios.ipa`. The script stages inputs, rebuilds the app, checks the actual packaged managed code, and runs the content-free IPA audit. It reads no phone XAP or optional artwork as build inputs. The runtime uses the interpreter for the dynamically prepared game.
 
 Sign and install the unsigned IPA using your sideloading tool. Then launch **Z0MB1ES**, acknowledge the warning, and select the XAP and optional art through Files. Later launches use the prepared app-private assets. **Settings → Graphics → Assets → Reimport assets** opens setup again. After a completed reimport, reopen the app for a fresh game session.
 

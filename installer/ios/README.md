@@ -47,9 +47,9 @@ export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
 sh installer/ios/build-game.sh
 ```
 
-Output: `src/Port.IosGame/bin/Release/net10.0-ios26.0/ios-arm64/Z0MB1ES-1.1.0-arm64-ios.ipa`. The script rebuilds the package to prevent stale compiled plist metadata, checks the actual packaged managed code, then audits the payload and exported native symbols. Native/metadata pins are in `config/ios-packaging.json`; the exact artifact checksum is in `out/ios/game-audit.json` and the implementation log. No signing account is used by the build.
+Output: `src/Port.IosGame/bin/Release/net10.0-ios26.0/ios-arm64/Z0MB1ES-1.1.1-arm64-ios.ipa`. The script rebuilds the package to prevent stale compiled plist metadata, checks the actual packaged managed code, then audits the payload and exported native symbols. Native/metadata pins are in `config/ios-packaging.json`; the exact artifact checksum is in `out/ios/game-audit.json` and the implementation log. No signing account is used by the build.
 
-Install through the user's signing tool with the same Apple ID and bundle-ID options used for the accepted probe. The original bundle identity is deliberately retained, with display name **Z0MB1ES**, release version **1.1.0** and bundle version **21**. The game uses separate app-private storage from the historical probe. Do not uninstall to update: uninstall removes the app container. A regular Apple ID can be used with compatible personal-sideloading tools; exact signing, refresh and update behavior still needs recording for this IPA.
+Install through the user's signing tool with the same Apple ID and bundle-ID options used for the accepted probe. The app uses the original bundle identity, with display name **Z0MB1ES**, release version **1.1.1** and bundle version **23**. Install over the existing app to keep the app container. On first launch, the app refreshes an older prepared game DLL from the phone assembly retained during import. A regular Apple ID can be used with compatible personal-sideloading tools. Signing renewal and installation over a prior build still need device validation.
 
 ## Import and play
 
