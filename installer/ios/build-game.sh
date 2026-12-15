@@ -6,12 +6,12 @@ cd "$repo"
 if [ -x "$repo/out/tooling/dotnet/dotnet" ]; then
   export PATH="$repo/out/tooling/dotnet:$PATH"
 fi
-export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode_26.0.1.app/Contents/Developer}
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 [ "$(dotnet --version)" = 10.0.302 ] || { echo 'Requires .NET SDK 10.0.302' >&2; exit 1; }
 case "$(xcodebuild -version)" in
-  'Xcode 26.0.1
+  'Xcode 27.2
 Build version '*) ;;
-  *) echo 'Requires Xcode 26.0.1' >&2; exit 1 ;;
+  *) echo 'Requires Xcode 27.2' >&2; exit 1 ;;
 esac
 xcodebuild -checkFirstLaunchStatus
 dotnet workload list | rg '26\.0\.11017' >/dev/null || { echo 'Requires iOS workload 26.0.11017' >&2; exit 1; }

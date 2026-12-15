@@ -40,10 +40,10 @@ Diagnostics remain available through Files → On My iPhone → Z0MB1ES → ios-
 
 ## Build and install
 
-Use .NET SDK 10.0.302, runtime 10.0.10, iOS workload 26.0.11017 and Xcode 26.0.1. The local recipe selects the reviewed Xcode independently of `xcode-select`, stages the five `iphoneos` archives from the pinned Apple native bundle, and requires the reviewed audio source archives described below. It reads no proprietary build inputs.
+Use .NET SDK 10.0.302, runtime 10.0.10, iOS workload 26.0.11017 and Xcode 27.2. The local recipe selects the reviewed Xcode independently of `xcode-select`, stages the five `iphoneos` archives from the pinned Apple native bundle, and requires the reviewed audio source archives described below. It reads no proprietary build inputs.
 
 ```sh
-export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 sh installer/ios/build-game.sh
 ```
 
@@ -82,7 +82,7 @@ The audio link combines the converter archive with codec symbols from the pinned
 
 # Historical UIKit feasibility probe (builds 1–2)
 
-This is a content-free UIKit feasibility probe, not an iOS game release. A local device IPA built and passed its payload audit on 2026-11-10 using macOS 27.2.1, Xcode 26.0.1 (17A400), and the pinned iOS workload in `out/tooling/dotnet`. The app is installed at `/Applications/Xcode_26.0.1.app`; the build selects it with `DEVELOPER_DIR`, independently of the system's Command Line Tools selection. The user reported AltStore setup complete and an iPhone 16 Pro running iOS 26.7.1. The initial Plan 1 feasibility probe is accepted: build 2 runs on that device, with traced generated-IL execution, XAP extraction/metadata roundtrip and three-song conversion. The user confirmed no JIT and both persistent IL/import checks passing after the requested force-quit/reboot/Home Screen procedure. Original-game execution remains unproven.
+This is a content-free UIKit feasibility probe, not an iOS game release. A local device IPA built and passed its payload audit on 2026-11-10 using macOS 27.2.1, Xcode 26.0.1 (17A400), and the pinned iOS workload in `out/tooling/dotnet`. The user reported AltStore setup complete and an iPhone 16 Pro running iOS 26.7.1. The initial Plan 1 feasibility probe is accepted: build 2 runs on that device, with traced generated-IL execution, XAP extraction/metadata roundtrip and three-song conversion. The user confirmed no JIT and both persistent IL/import checks passing after the requested force-quit/reboot/Home Screen procedure. Original-game execution remains unproven.
 
 `src/Port.IosProbe` exercises runtime-created authored IL, Cecil read/write/rewrite, `Assembly.LoadFrom`, reflection and delegate calls, persistent storage, exact XAP validation/extraction, and three-song conversion through a static native library. On ordinary launch it rechecks persistent IL and imported-file hashes without a source path. It can share its text trace. It does **not** yet supply FNA or execute `ZombiesWP7.Game1`; a successful generated-IL call cannot close Prompt 6.
 
@@ -92,10 +92,10 @@ The experimental baseline is .NET SDK **10.0.302**, iOS manifest/ref **26.0.1101
 
 With that SDK selected, install its baseline workload using `dotnet workload install ios --skip-manifest-update`. Install Rust **1.100.0** and its `aarch64-apple-ios` target (`rustup target add aarch64-apple-ios --toolchain 1.100.0`). Python 3 and `rg` must be available. The converter builds offline from vendored source; no FFmpeg/Xiph source archives are needed.
 
-For the pinned Xcode version, sign in to [Apple's downloads](https://developer.apple.com/download/all/?q=Xcode%2026.0.1) with a regular Apple Account and select the Apple silicon archive. Complete free registration if prompted; [paid Developer Program membership is not required](https://developer.apple.com/xcode/resources/). Expand the `.xip`, place the app at `/Applications/Xcode_26.0.1.app`, and complete Xcode's first-launch setup. The Mac App Store may offer a different version from this experiment's pin. When using the repository-local SDK, first run `export PATH="$PWD/out/tooling/dotnet:$PATH"` from the repository root.
+For a new build, use Xcode 27.2 at `/Applications/Xcode.app` after completing its first-launch setup. When using the repository-local SDK, first run `export PATH="$PWD/out/tooling/dotnet:$PATH"` from the repository root.
 
 ```sh
-export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 sh installer/ios/build-probe.sh
 ```
 

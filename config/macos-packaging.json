@@ -3,7 +3,7 @@
   "runtime": "osx-arm64",
   "dotnetSdk": "10.0.302",
   "dotnetRuntime": "10.0.10",
-  "xcodeVersion": "27.1",
+  "xcodeVersion": "27.2",
   "commandLineToolsVersion": "14.3.1.0.1.1683849156",
   "commandLineToolsSdkVersion": "13.3",
   "fnaVersion": "26.11",

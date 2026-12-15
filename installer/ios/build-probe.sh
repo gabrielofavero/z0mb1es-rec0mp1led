@@ -5,15 +5,13 @@ cd "$repo"
 if [ -x "$repo/out/tooling/dotnet/dotnet" ]; then
   export PATH="$repo/out/tooling/dotnet:$PATH"
 fi
-export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode_26.0.1.app/Contents/Developer}
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 [ "$(dotnet --version)" = 10.0.302 ] || { echo 'Requires .NET SDK 10.0.302' >&2; exit 1; }
-# This baseline matches the iOS manifest shipped in the pinned SDK. Do not silently
-# accept a newer workload/Xcode pairing; review and update the experiment together.
 xcode=$(xcodebuild -version)
 case "$xcode" in
-  'Xcode 26.0.1
+  'Xcode 27.2
 Build version '*) ;;
-  *) echo 'Probe baseline requires full Xcode 26.0.1 on macOS 15.6+; Command Line Tools are insufficient.' >&2; exit 1 ;;
+  *) echo 'Requires full Xcode 27.2.' >&2; exit 1 ;;
 esac
 dotnet workload list | rg '26\.0\.11017' >/dev/null || {
   echo 'Requires iOS workload manifest 26.0.11017; install with --skip-manifest-update using the pinned SDK.' >&2; exit 1;

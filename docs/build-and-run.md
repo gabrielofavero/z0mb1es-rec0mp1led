@@ -139,7 +139,7 @@ The helper uses `Documents/Z0MB1ES/Saves` and `Pictures`, with optional artwork 
 
 ### Native and packaging inputs
 
-Use an Apple Silicon Mac, the shared SDK/FNA setup, Python 3, Rust 1.100.0, and PowerShell 7 for the prepared desktop helper. Desktop packaging accepts the exact Xcode **27.1** pin or the pinned Apple Command Line Tools **14.3.1** installation with SDK **13.3**, as checked in `config/macos-packaging.json`. The iOS toolchain below uses a different Xcode selection.
+Use an Apple Silicon Mac, the shared SDK/FNA setup, Python 3, Rust 1.100.0, and PowerShell 7 for the prepared desktop helper. Desktop packaging accepts the exact Xcode **27.2** pin or the pinned Apple Command Line Tools **14.3.1** installation with SDK **13.3**, as checked in `config/macos-packaging.json`. To use full Xcode for desktop packaging, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before running the packaging script.
 
 Provide the four reviewed ARM64 libraries in `out/deps/native/osx-arm64/`: `libSDL3.0.dylib`, `libFNA3D.0.dylib`, `libFAudio.0.dylib`, and `libtheorafile.dylib`. Their exact hashes are in the macOS pin file; the source is the FNA Apple daily archive dated 2026-11-06. Provide the pinned .NET 10.0.10 macOS runtime/host/ASP.NET runtime packages in `out/deps/cache/`.
 
@@ -444,13 +444,13 @@ The existing pipeline consists of:
 
 ### Mac prerequisites for both IPA variants
 
-Use a compatible Apple Silicon Mac with full **Xcode 26.0.1**, .NET SDK **10.0.302**, runtime **10.0.10**, and iOS workload **26.0.11017**. The projects target `net10.0-ios26.0`, `ios-arm64`, with an iOS 15.0 deployment minimum. These recipes build device IPAs, not simulator apps.
+Use a compatible Apple Silicon Mac with full **Xcode 27.2**, .NET SDK **10.0.302**, runtime **10.0.10**, and iOS workload **26.0.11017**. The projects target `net10.0-ios26.0`, `ios-arm64`, with an iOS 15.0 deployment minimum. These recipes build device IPAs, not simulator apps.
 
 The staging script reads runtime metadata specifically from `out/tooling/dotnet/packs/`, so provision the pinned SDK/workload there, even if a system SDK is also installed:
 
 ```sh
 export PATH="$PWD/out/tooling/dotnet:$PATH"
-export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 dotnet workload install ios --skip-manifest-update
 dotnet workload list
 ```
