@@ -45,6 +45,7 @@ cp config/supported-versions.json "$stage/config/"
 cp tools/audio-converter/vendor/gameframe-wma/LICENSE-APACHE "$stage/notices/gameframe-wma-LICENSE-APACHE"
 cp tools/audio-converter/vendor/gameframe-wma/THIRD_PARTY.md "$stage/notices/gameframe-wma-THIRD-PARTY.txt"
 cp tools/audio-converter/vendor/qoaudio/LICENSE "$stage/notices/qoaudio-LICENSE"
+cp tools/vendor/xnb_parse/LICENSE "$stage/notices/xnb-parse-LICENSE"
 cp LICENSE "$stage/notices/Port-GPL-2.0.txt"
 cp out/deps/fna-26.11/FNA/licenses/LICENSE "$stage/notices/FNA-LICENSE.txt"
 cp out/deps/fna-26.11/FNA/lib/FNA3D/LICENSE "$stage/notices/FNA3D-LICENSE.txt"
@@ -65,8 +66,8 @@ for path in root.rglob('*'):
         raise SystemExit(f'Proprietary file in package: {path}')
 PY
 sed "s|out/linux/stage/app/|$stage/|" installer/linux/nfpm.yaml > "$work/nfpm.yaml"
-private/tooling/nfpm pkg --config "$work/nfpm.yaml" --packager deb --target "$packages/Z0MB1ES-1.1.0-x64-linux.deb"
-private/tooling/nfpm pkg --config "$work/nfpm.yaml" --packager rpm --target "$packages/Z0MB1ES-1.1.0-x64-linux.rpm"
+private/tooling/nfpm pkg --config "$work/nfpm.yaml" --packager deb --target "$packages/Z0MB1ES-1.1.1-x64-linux.deb"
+private/tooling/nfpm pkg --config "$work/nfpm.yaml" --packager rpm --target "$packages/Z0MB1ES-1.1.1-x64-linux.rpm"
 rm -f "$output/FFmpeg-8.1.1-source.zip" "$output/FFmpeg-8.1.1-linux-source.zip"
 cp "$packages"/* "$output/"
 sha256sum "$output"/*

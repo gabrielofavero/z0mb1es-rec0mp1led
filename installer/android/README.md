@@ -7,7 +7,7 @@ transactional asset store.
 
 ## Install and import
 
-1. Install `out/android/Z0MB1ES-1.1.0-arm64-android.apk` from a file manager, allowing it
+1. Install `out/android/Z0MB1ES-1.1.1-arm64-android.apk` from a file manager, allowing it
    to install apps when Android asks. Updates with the same app ID keep saves.
 2. Launch **Z0MB1ES** and acknowledge the flashing warning. The
    optional **Enable Reduce Flashing** choice is saved with your preferences.
@@ -26,7 +26,7 @@ Backgrounding during preparation requests cancellation. The picker copies select
 documents into private staging and removes those copies after use; original
 files remain unchanged. No broad storage or network permission is requested.
 
-The application ID is `org.z0mb1es.recompiled` (version 1.1.0, version code 4). Android installs
+The application ID is `org.z0mb1es.recompiled` (version 1.1.1, version code 5). Android installs
 this separately from the old `org.z0mb1es.recompiled.experimental` package;
 its private assets and saves are not transferred automatically. Keep the old app
 installed if you need its data. The signing identity is retained. Saves and
@@ -102,7 +102,7 @@ preceding bundled port has been confirmed working.
 Session events go to `files/android-session.log` and the `Z0MB1ES` log tag:
 
 ```powershell
-& "$env:LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" install -r out/android/Z0MB1ES-1.1.0-arm64-android.apk
+& "$env:LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" install -r out/android/Z0MB1ES-1.1.1-arm64-android.apk
 & "$env:LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" logcat -s Z0MB1ES SDL AndroidRuntime
 ```
 

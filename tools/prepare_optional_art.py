@@ -5,7 +5,7 @@ Usage: python tools/prepare_optional_art.py prepare --kind i-maed-steam --source
        python tools/prepare_optional_art.py prepare --kind time-viking-360 --source <LIVE file>
        python tools/prepare_optional_art.py probe [--kind <source id>]
 
-Requires Pillow, numpy, the sibling xnb_parse checkout, .NET 10 and the local FNA
+Requires Pillow, numpy, the vendored xnb_parse package, .NET 10 and the local FNA
 build for compressed 360 XNBs. No source executable is copied or launched.
 """
 
@@ -30,7 +30,7 @@ from inspect_stfs import inspect as inspect_stfs
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 PRIVATE = Path(os.environ.get("PORT_ASSET_PRIVATE", ROOT / "private"))
 DEFAULT_STORE = PRIVATE / "asset-swap/prepared"
-PARSER = ROOT.parent / "xna-to-fna-asset-extractor/xnb_parse"
+PARSER = ROOT / "tools/vendor/xnb_parse"
 KINDS = ("i-maed-steam", "i-maed-360", "time-viking-360")
 PAD = 2
 

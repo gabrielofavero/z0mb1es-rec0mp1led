@@ -46,9 +46,10 @@ if (args.Length == 2 && args[0] == "--check-load")
             members += type.GetProperties(flags).Length;
             members += type.GetEvents(flags).Length;
         }
-        // Metadata's 178 TypeDefs include the synthetic <Module> row.
-        if (types.Length != 177)
-            throw new InvalidDataException($"Expected 177 loadable game types; found {types.Length}.");
+        // The HUD patch appends an authored helper to preserve the original type and method tokens.
+        var originalTypes = types.Count(type => type.FullName != "Port.TopHudLayout");
+        if (originalTypes != 177)
+            throw new InvalidDataException($"Expected 177 original game types; found {originalTypes}.");
         Console.WriteLine($"CHECK_LOAD_OK types={types.Length} members={members} jitted={prepared}");
         return 0;
     }

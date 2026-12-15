@@ -23,7 +23,8 @@ public sealed record ActiveAssetSet(string Root, string DllPath, string ContentR
 /// <summary>Atomic app-data import. Paths in the on-disk manifest are relative; no source paths persist.</summary>
 public sealed class PersistentAssetStore(string assetDirectory, string saveDirectory,
     Func<string, string, Action<string>?, CancellationToken, GamePreparationResult> prepare,
-    IOptionalArtImporter? optionalArt = null)
+    IOptionalArtImporter? optionalArt = null,
+    Func<string, string, CancellationToken, RewriteResult>? refreshGame = null)
 {
     private const int Format = 1;
     private readonly string root = Path.GetFullPath(assetDirectory);
@@ -37,7 +38,12 @@ public sealed class PersistentAssetStore(string assetDirectory, string saveDirec
     public AssetImportPreview Preview(AssetImportSelection selection)
     {
         CheckPaths();
-        var current = TryOpen();
+        using var access = Directory.Exists(root) ? LockAssets() : null;
+        return Preview(selection, OpenCurrent());
+    }
+
+    private AssetImportPreview Preview(AssetImportSelection selection, ActiveAssetSet? current)
+    {
         if (selection.PhoneXap is null && current is null)
             throw new InvalidDataException("A supported phone XAP is required for the first import or repair.");
         var phone = selection.PhoneXap is null ? null : PreparationEngine.ValidateXap(selection.PhoneXap);
@@ -71,6 +77,46 @@ public sealed class PersistentAssetStore(string assetDirectory, string saveDirec
     public ActiveAssetSet? TryOpen()
     {
         CheckPaths();
+        using var access = Directory.Exists(root) ? LockAssets() : null;
+        return OpenCurrent();
+    }
+
+    public ActiveAssetSet? OpenForLaunch(CancellationToken cancellationToken = default)
+    {
+        CheckPaths();
+        if (!Directory.Exists(root)) return null;
+        using var access = LockAssets();
+        var active = OpenCurrent();
+        if (active is null || refreshGame is null || !NeedsGameRefresh(active.DllPath)) return active;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var stage = Path.Combine(root, ".stage-" + Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(root, ".work-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var original = Path.Combine(active.Root, "phone-original", "ZombiesWP7.dll");
+            var result = refreshGame(original, work, cancellationToken);
+            if (NeedsGameRefresh(Path.Combine(result.OutputDirectory, "ZombiesWP7.dll")))
+                throw new InvalidDataException("The game update produced an outdated patch manifest.");
+            CopyTree(active.Root, stage, cancellationToken);
+            var game = Path.Combine(stage, "game");
+            DeleteTree(game);
+            CopyTree(result.OutputDirectory, game, cancellationToken);
+            var manifest = ReadManifest(active.Root);
+            WriteManifest(stage, manifest.PhoneVersion, manifest.PhoneXapSha256);
+            var updated = Activate(stage, cancellationToken);
+            Console.WriteLine($"ASSET_GAME_UPDATED patch={GameplayPatcher.ToolVersion}");
+            return updated;
+        }
+        finally
+        {
+            BestEffortDelete(stage);
+            BestEffortDelete(work);
+        }
+    }
+
+    private ActiveAssetSet? OpenCurrent()
+    {
         if (!Directory.Exists(Active) && Directory.Exists(Previous))
             Directory.Move(Previous, Active);
         if (!Directory.Exists(Active)) return null;
@@ -104,14 +150,17 @@ public sealed class PersistentAssetStore(string assetDirectory, string saveDirec
     public ActiveAssetSet Import(AssetImportSelection selection, Action<string>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var preview = Preview(selection);
+        CheckPaths();
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(root);
+        using var access = LockAssets();
+        var current = OpenCurrent();
+        var preview = Preview(selection, current);
         if (preview.EstimatedPeakBytes > preview.AvailableBytes)
             throw new IOException("Not enough free space for a safe import.");
         cancellationToken.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(root);
         var stage = Path.Combine(root, ".stage-" + Guid.NewGuid().ToString("N"));
         var work = Path.Combine(root, ".work-" + Guid.NewGuid().ToString("N"));
-        var committed = false;
         try
         {
             Directory.CreateDirectory(stage);
@@ -139,7 +188,7 @@ public sealed class PersistentAssetStore(string assetDirectory, string saveDirec
             }
             var priorArt = Path.Combine(Active, "optional-art");
             var art = Path.Combine(stage, "optional-art");
-            if (TryOpen() is not null && Directory.Exists(priorArt))
+            if (current is not null && Directory.Exists(priorArt))
                 CopyTree(priorArt, art, cancellationToken);
             if (selection.Normal is { } normal)
             {
@@ -162,49 +211,67 @@ public sealed class PersistentAssetStore(string assetDirectory, string saveDirec
                 optionalArt!.Compose(Path.Combine(stage, "phone-original"), art, progress, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Invoke("verify");
-            PreparedGameVerifier.Verify(Path.Combine(stage, "game", "ZombiesWP7.dll"),
-                Path.Combine(stage, "content"));
-            ValidateNoLinks(stage);
-            var files = Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories)
-                .Select(file => new Entry(Path.GetRelativePath(stage, file).Replace('\\', '/'),
-                    new FileInfo(file).Length, Hash(file)))
-                .OrderBy(file => file.Path, StringComparer.Ordinal).ToList();
-            File.WriteAllText(Path.Combine(stage, "asset-manifest.json"),
-                JsonSerializer.Serialize(new Manifest(Format, phoneVersion, xapSha,
-                    ReadNormalKind(art), Directory.Exists(Path.Combine(art, "time-viking-360"))
-                        ? "time-viking-360" : null, files)) + "\n");
-            Verify(stage);
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Invoke("activate");
-            if (Directory.Exists(Previous)) DeleteTree(Previous);
-            if (Directory.Exists(Active)) Directory.Move(Active, Previous);
-            try { Directory.Move(stage, Active); }
-            catch
-            {
-                if (!Directory.Exists(Active) && Directory.Exists(Previous))
-                    Directory.Move(Previous, Active);
-                throw;
-            }
-            ActiveAssetSet active;
-            try { active = Verify(Active); }
-            catch
-            {
-                DeleteTree(Active);
-                if (Directory.Exists(Previous)) Directory.Move(Previous, Active);
-                throw;
-            }
-            committed = true;
-            BestEffortDelete(Previous);
-            return active;
+            WriteManifest(stage, phoneVersion, xapSha);
+            return Activate(stage, cancellationToken, progress);
         }
         finally
         {
             BestEffortDelete(stage);
             BestEffortDelete(work);
-            if (!committed && !Directory.Exists(Active) && Directory.Exists(Previous))
-                Directory.Move(Previous, Active);
         }
     }
+
+    private ActiveAssetSet Activate(string stage, CancellationToken cancellationToken, Action<string>? progress = null)
+    {
+        Verify(stage);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Invoke("activate");
+        if (Directory.Exists(Previous)) DeleteTree(Previous);
+        if (Directory.Exists(Active)) Directory.Move(Active, Previous);
+        try { Directory.Move(stage, Active); }
+        catch
+        {
+            if (!Directory.Exists(Active) && Directory.Exists(Previous)) Directory.Move(Previous, Active);
+            throw;
+        }
+        ActiveAssetSet active;
+        try { active = Verify(Active); }
+        catch
+        {
+            DeleteTree(Active);
+            if (Directory.Exists(Previous)) Directory.Move(Previous, Active);
+            throw;
+        }
+        BestEffortDelete(Previous);
+        return active;
+    }
+
+    private static void WriteManifest(string stage, string phoneVersion, string xapSha)
+    {
+        ValidateNoLinks(stage);
+        var manifest = Path.Combine(stage, "asset-manifest.json");
+        var files = Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories)
+            .Where(file => file != manifest)
+            .Select(file => new Entry(Path.GetRelativePath(stage, file).Replace('\\', '/'),
+                new FileInfo(file).Length, Hash(file)))
+            .OrderBy(file => file.Path, StringComparer.Ordinal).ToList();
+        var art = Path.Combine(stage, "optional-art");
+        File.WriteAllText(manifest, JsonSerializer.Serialize(new Manifest(Format, phoneVersion, xapSha,
+            ReadNormalKind(art), Directory.Exists(Path.Combine(art, "time-viking-360"))
+                ? "time-viking-360" : null, files)) + "\n");
+    }
+
+    private static bool NeedsGameRefresh(string dllPath)
+    {
+        using var patch = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(Path.GetDirectoryName(dllPath)!, "patch-manifest.json")));
+        return !patch.RootElement.TryGetProperty("toolVersion", out var value) ||
+            value.ValueKind != JsonValueKind.String || !Version.TryParse(value.GetString(), out var version) ||
+            version < GameplayPatcher.ToolVersion;
+    }
+
+    private FileStream LockAssets() => new(Path.Combine(root, ".asset-lock"),
+        FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
     private ActiveAssetSet Verify(string directory)
     {

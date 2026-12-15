@@ -11,7 +11,7 @@ public static class AssetSessionCoordinator
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(runGame);
-        var active = store.TryOpen();
+        var active = store.OpenForLaunch(cancellationToken);
         if (active is null)
         {
             var first = await AssetImportFlow.RunAsync(store, picker, view, cancellationToken);

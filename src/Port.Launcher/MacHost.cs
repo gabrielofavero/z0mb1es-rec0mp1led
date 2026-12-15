@@ -38,7 +38,8 @@ internal static class MacHost
                     Path.Combine(program, "FNA.dll"), Path.Combine(data, "art-work"));
             var store = new PersistentAssetStore(assetRoot, saveRoot,
                 (xap, work, progress, token) => GamePreparationPipeline.Prepare(
-                    xap, work, tools, progress, cancellationToken: token), art);
+                    xap, work, tools, progress, cancellationToken: token), art,
+                (original, work, token) => GamePreparationPipeline.RefreshGameAssembly(original, work, tools, token));
             var view = new MacImportView(program, art is not null);
             var launchFailure = false;
             await AssetSessionCoordinator.RunAsync(store, view, view, async (active, token) =>

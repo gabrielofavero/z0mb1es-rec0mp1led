@@ -43,7 +43,9 @@ internal static class GameData
         (xap, work, progress, cancellation) => IosGamePreparation.Prepare(xap, work,
             NSBundle.MainBundle.BundlePath, new NativeAudioConverter(File.ReadAllText(
                 Path.Combine(NSBundle.MainBundle.BundlePath, "converter-identity.txt")).Trim()),
-            progress, cancellation), new PortableArtImporter());
+            progress, cancellation), new PortableArtImporter(),
+        (original, work, cancellation) => IosGamePreparation.RefreshGameAssembly(
+            original, work, NSBundle.MainBundle.BundlePath, cancellation));
 
     private static string ImportFlag => Path.Combine(Root, "open-importer");
     internal static bool ImportRequested => File.Exists(ImportFlag);

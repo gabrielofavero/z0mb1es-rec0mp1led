@@ -110,6 +110,7 @@ internal static class MobileMenuChecks
         void Set(string name, object? value) => hooks.GetField(name, statics)!.SetValue(null, value);
         void Invoke(string name) => hooks.GetMethod(name, statics)!.Invoke(null, null);
         CheckSafeArea();
+        CheckTopHud(assembly);
         Set("mobile", true);
         var managementRequests = 0;
         DesktopDisplay.ReimportRequested = () => managementRequests++;
@@ -118,8 +119,24 @@ internal static class MobileMenuChecks
         hooks.GetMethod("AttachSettingsMenu", statics, [typeof(Assembly)])!.Invoke(null, [assembly]);
         var settings = levels[5]!;
         var text = itemType.GetField("text", instances)!;
+        var isChecked = itemType.GetField("ischecked", instances)!;
+        var player = Activator.CreateInstance(Type("ZombiesWP7.player.Player"))!;
+        Type("ZombiesWP7.Game1").GetField("player", statics)!.SetValue(null, player);
+        var playerSettings = player.GetType().GetField("settings", instances)!.GetValue(player)!;
+        var relativeControls = playerSettings.GetType().GetField("relativeControls", instances)!;
+        var showTouchpads = playerSettings.GetType().GetField("showTouchPads", instances)!;
+        var settingsClick = settings.GetType().GetMethod("Click", instances)!;
+        var setFromPlayer = settings.GetType().GetMethod("SetFromPlayer", instances)!;
         object[] Items() => ((Array)itemField.GetValue(settings)!).Cast<object>().ToArray();
         string[] Labels() => Items().Select(item => (string)text.GetValue(item)!).ToArray();
+        void CheckTouchpadCheckboxes(bool relative, bool visible)
+        {
+            var rows = Items();
+            Assert((bool)isChecked.GetValue(rows[0])! == relative &&
+                (bool)relativeControls.GetValue(playerSettings)! == relative, "Relative Controls checkmark or player setting differs.");
+            Assert((bool)isChecked.GetValue(rows[1])! == visible &&
+                (bool)showTouchpads.GetValue(playerSettings)! == visible, "Show Touchpads checkmark or player setting differs.");
+        }
         void CheckStaggeredRows()
         {
             var visible = Items().Where(row => ((Vector2)location.GetValue(row)!).X > -900).ToArray();
@@ -220,7 +237,21 @@ internal static class MobileMenuChecks
             Click("1NPUT");
             Click("T0UCHPADS");
             CheckAnimatedRows(Items());
-            Assert(DesktopDisplay.IsTouchpadPage && Labels().Any(label => label.StartsWith("TOUCHPAD SIZE:")), "Modified touchpad settings missing.");
+            var touchpadLabels = Labels();
+            Assert(DesktopDisplay.IsTouchpadPage && touchpadLabels.Length == 4 &&
+                touchpadLabels[0] == "RELATIVE CONTR0LS" && touchpadLabels[1] == "SH0W T0UCHPADS" &&
+                touchpadLabels[2].StartsWith("TOUCHPAD SIZE:") && touchpadLabels[3] == "BACK", "Modified touchpad settings missing.");
+            settingsClick.Invoke(settings, [touchpadLabels[0]]);
+            CheckTouchpadCheckboxes(true, false);
+            settingsClick.Invoke(settings, [touchpadLabels[1]]);
+            CheckTouchpadCheckboxes(true, true);
+            settingsClick.Invoke(settings, [touchpadLabels[0]]);
+            CheckTouchpadCheckboxes(false, true);
+            setFromPlayer.Invoke(settings, null);
+            CheckTouchpadCheckboxes(false, true);
+            settingsClick.Invoke(settings, [touchpadLabels[1]]);
+            CheckTouchpadCheckboxes(false, false);
+            Assert(!(bool)isChecked.GetValue(Items()[2])!, "A checkbox click changed the Touchpad Size row.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings) && DesktopDisplay.IsTouchPage, "Touchpads Back failed.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings) && DesktopDisplay.IsGameplayPage, "Input Back failed.");
             Assert(DesktopDisplay.HandleSettingsCancel(settings), "Gameplay Back failed.");
@@ -366,6 +397,45 @@ internal static class MobileMenuChecks
         Assert(DesktopDisplay.SafePausePosition(560, 30) == new Vector2(560, 30) &&
             DesktopInput.VirtualStickCenter(new Vector2(600, 360), 0.75f, false) == new Vector2(90, 270), "Disabled safe area changed layout.");
         Console.WriteLine("SAFE_AREA_OK; host defaults; legacy save migration; explicit choice persistence; HUD/overlay/input margins; full-screen pointer input");
+    }
+
+    private static void CheckTopHud(Assembly assembly)
+    {
+        const BindingFlags statics = BindingFlags.Static | BindingFlags.NonPublic;
+        var hud = assembly.GetType("Port.TopHudLayout", true)!;
+        var scale = hud.GetMethod("TopHudScale", statics)!;
+        var transform = hud.GetMethod("TopHudTransform", statics)!;
+        var scene = typeof(DesktopDisplay).GetField("sceneSize", statics)!;
+        var previousScene = scene.GetValue(null);
+        try
+        {
+            foreach (var size in new[] { (600, 360), (600, 1300), (600, 800), (900, 414) })
+            {
+                scene.SetValue(null, size);
+                var portrait = size.Item2 > size.Item1;
+                var glyphScale = (float)scale.Invoke(null, null)!;
+                if (glyphScale != (portrait ? 1.5f : 1f))
+                    throw new Exception("Pause glyph scale does not follow the current orientation.");
+                var margin = DesktopDisplay.HudMargin;
+                foreach (var width in new[] { 60f, 112f })
+                {
+                    var stats = (Matrix)transform.Invoke(null, [width])!;
+                    if (!portrait && stats != Matrix.Identity)
+                        throw new Exception("Landscape HUD changed after switching orientation.");
+                    if (portrait && (stats.M11 <= 1f || stats.M11 != stats.M22 ||
+                        Vector2.Distance(Vector2.Transform(margin, stats), margin) > 0.001f))
+                        throw new Exception("Portrait HUD did not enlarge uniformly inside the safe area.");
+                    var statsRight = Vector2.Transform(new Vector2(margin.X + Math.Max(225f, 43f + 3f * width), 0), stats).X;
+                    if (statsRight > size.Item1 - margin.X - 70f)
+                        throw new Exception("A wide HUD overlaps the pause target.");
+                }
+            }
+        }
+        finally
+        {
+            scene.SetValue(null, previousScene);
+        }
+        Console.WriteLine("TOP_HUD_OK; larger portrait stats and pause glyph; landscape identity; safe margins and long names");
     }
 
     private static void CheckPlayerName(Assembly assembly)

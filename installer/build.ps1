@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$AudioConverterPath,
     [string]$RuntimePackSource = 'https://api.nuget.org/v3/index.json',
     [string]$IsccPath = 'ISCC.exe',
-    [string]$PyInstallerRoot = 'private/tooling/pyinstaller'
+    [string]$PyInstallerRoot = 'private/tooling/pyinstaller',
+    [string]$XnbParseRoot = 'tools/vendor/xnb_parse'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,7 @@ $converter = (Resolve-Path -LiteralPath $AudioConverterPath).Path
 if ((Get-FileHash -LiteralPath $converter -Algorithm SHA256).Hash -ine $expected) {
     throw 'Audio converter does not match the pinned binary.'
 }
-$priorSetup = Join-Path $PSScriptRoot 'out/Z0MB1ES-1.1.0-x64-windows.exe'
+$priorSetup = Join-Path $PSScriptRoot 'out/Z0MB1ES-1.1.1-x64-windows.exe'
 if (Test-Path -LiteralPath $priorSetup) { Remove-Item -LiteralPath $priorSetup -Force }
 foreach ($obsolete in @('FFmpeg-8.1.1-source.zip','FFmpeg-8.1.1-linux-source.zip')) {
     $obsoletePath = Join-Path $PSScriptRoot "out/$obsolete"
@@ -87,13 +88,16 @@ foreach ($entry in @(
     Copy-Item -LiteralPath (Join-Path $fnaSource $entry.From) -Destination (Join-Path $notices $entry.To) -Force
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'notices/Mono.Cecil-NOTICE.txt') -Destination $notices -Force
-$parserRoot = [IO.Path]::GetFullPath((Join-Path $repo '../xna-to-fna-asset-extractor/xnb_parse'))
+$vendoredParserRoot = [IO.Path]::GetFullPath('tools/vendor/xnb_parse', $repo)
+$parserRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($XnbParseRoot, $repo))
 if (-not (Test-Path -LiteralPath (Join-Path $parserRoot 'xnb_parse/xnb_reader.py'))) {
-    throw 'The xnb_parse source checkout is required to build the offline art importer.'
+    throw "The xnb_parse source is missing at $parserRoot."
 }
-$parserCommit = (& git -C $parserRoot rev-parse HEAD).Trim()
-if ($parserCommit -ne 'cc3aef8fff4be1320068a78001795e7e1c8bd548') {
-    throw 'xnb_parse differs from the reviewed importer source commit.'
+if ($parserRoot -ne $vendoredParserRoot) {
+    $parserCommit = & git -C $parserRoot rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $parserCommit -ne 'cc3aef8fff4be1320068a78001795e7e1c8bd548') {
+        throw 'The xnb_parse override differs from the reviewed importer source commit.'
+    }
 }
 $pythonRoot = Split-Path (Get-Command python).Source -Parent
 $artPythonVersions = & python -c 'import sys,PIL,numpy; print("%d.%d.%d %s %s" % (*sys.version_info[:3], PIL.__version__, numpy.__version__))'

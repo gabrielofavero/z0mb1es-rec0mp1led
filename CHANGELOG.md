@@ -1,3 +1,9 @@
+## 1.1.1
+
+- Enlarged the top HUD in portrait mode while preserving landscape sizing.
+- Fixed independent toggling for Relative Controls and Show Touchpads.
+- Added artwork for the Steam library.
+
 ## 1.1.0
 
 ### Features

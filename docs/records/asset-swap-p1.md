@@ -1,6 +1,6 @@
 # Asset swap Prompt 1 — local preparation
 
-`tools/prepare_optional_art.py` prepares player-owned art into ignored `private/asset-swap/prepared/`. It accepts the pinned Steam I MAED installation or either pinned 360 `LIVE` package. It requires Python with Pillow and NumPy, the sibling `xna-to-fna-asset-extractor/xnb_parse` checkout, and, for 360 sources, the built `tools/decode_360_xnb` helper plus `out/deps/managed/FNA.dll`. This is a local preparation tool; setup remains Prompt 3 work, and the phone renderer is covered by [Prompt 2](asset-swap-p2.md).
+`tools/prepare_optional_art.py` prepares player-owned art into ignored `private/asset-swap/prepared/`. It accepts the pinned Steam I MAED installation or either pinned 360 `LIVE` package. It uses Python with Pillow and NumPy and the vendored `xnb_parse` package. For 360 sources, it also uses the built `tools/decode_360_xnb` helper and `out/deps/managed/FNA.dll`. This is a local preparation tool; setup remains Prompt 3 work, and the phone renderer is covered by [Prompt 2](asset-swap-p2.md).
 
 ```powershell
 python tools/prepare_optional_art.py prepare --kind i-maed-steam --source 'D:/Program Files (x86)/Steam/steamapps/common/IMAGWZII'

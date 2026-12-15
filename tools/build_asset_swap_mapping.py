@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "docs/records/asset-swap-inventory.json"
 OUT = ROOT / "docs/records/asset-swap-mappings"
 PRIVATE = ROOT / "private/asset-swap/contact"
-PARSER = ROOT.parent / "xna-to-fna-asset-extractor/xnb_parse"
+PARSER = ROOT / "tools/vendor/xnb_parse"
 SOURCE_ROOTS = {
     "phone": ROOT / "private/original-xap/Content",
     "i-maed-360": ROOT / "private/asset-comparison/xnb-unpacked-zombies",

@@ -12,13 +12,7 @@ internal static class StandaloneImportChecks
         Directory.CreateDirectory(inputs);
         foreach (var (source, name) in new[] { (xap, "phone.xap"), (normal, "i-maed-360"), (viking, "time-viking-360") })
             File.Copy(source, Path.Combine(inputs, name));
-        var converterHash = File.ReadAllText(Path.Combine(program, "config/macos-converter.sha256"))
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Trim();
-        var tools = new GamePreparationTools(Path.Combine(program, "tools/inspect_assembly"),
-            Path.Combine(program, "tools/abi/abi_check"), program,
-            Path.Combine(program, "config/supported-versions.json"), Path.Combine(program, "FNA.dll"),
-            Path.Combine(program, "Port.Bridge.dll"), Path.Combine(program, "Port.Hooks.dll"),
-            Path.Combine(program, "tools/port-audio-converter"), converterHash);
+        var tools = GetTools(program);
         var data = Path.Combine(root, "app-data");
         var importer = new ExternalOptionalArtImporter(Path.Combine(program, "tools/Port.AssetImporter"),
             Path.Combine(program, "tools/decode_360_xnb"), Path.Combine(program, "FNA.dll"),
@@ -43,5 +37,16 @@ internal static class StandaloneImportChecks
         Directory.Move(inputs, Path.Combine(root, "offline-inputs"));
         if (store.TryOpen() is null) throw new Exception("Restart depended on the original package paths.");
         Console.WriteLine("STANDALONE_IMPORT_OK bundled-tools/both-360-sources/source-free-restart");
+    }
+
+    internal static GamePreparationTools GetTools(string program)
+    {
+        var converterHash = File.ReadAllText(Path.Combine(program, "config/macos-converter.sha256"))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Trim();
+        return new GamePreparationTools(Path.Combine(program, "tools/inspect_assembly"),
+            Path.Combine(program, "tools/abi/abi_check"), program,
+            Path.Combine(program, "config/supported-versions.json"), Path.Combine(program, "FNA.dll"),
+            Path.Combine(program, "Port.Bridge.dll"), Path.Combine(program, "Port.Hooks.dll"),
+            Path.Combine(program, "tools/port-audio-converter"), converterHash);
     }
 }

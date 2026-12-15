@@ -12,6 +12,8 @@ namespace Port.Prepare;
 /// <summary>Applies guarded desktop call adaptations to a verified prepared DLL.</summary>
 public static class GameplayPatcher
 {
+    internal static readonly Version ToolVersion = new(0, 15, 0);
+    private const string SettingsCheckboxItemsField = "originalCheckboxItems";
     private const string OriginalHash = "7b819cb562826ae4d2592ff741877e76da0e57bfbe48192aabb79319fdb36823";
     private const string DebugHooksHash = "a3d593da7e7e00dba15e4b7e95053084bbcaa04ff69493b31f3ad8b150cd4afb";
     private const string ReleaseHooksHash = "3f1ea01ade0989545a8bf1335ea7c3475bc3b024823545eef267306a035e3ee4";
@@ -251,7 +253,7 @@ public static class GameplayPatcher
                 "one call target is Port.Hooks; original method control flow is preserved");
             var manifest = prior with
             {
-                ToolVersion = "0.14.0",
+                ToolVersion = ToolVersion.ToString(),
                 PreparedSha256 = outputHash,
                 Plan = "pinned ABI rewrite plus guarded desktop media, input, storage, local achievements and offline leaderboards",
                 Patches = [.. prior.Patches, patch,
@@ -287,7 +289,7 @@ public static class GameplayPatcher
                         "0x060000cf ZombiesWP7.Game1::Draw(); 0x060002c4/2c5 IMAK3Z0MB1EGAEM.menu.Settings::Click/Cancel",
                         GameDrawHash + "/" + SettingsClickHash + "/" + SettingsCancelHash,
                         "draw on a full-resolution scene target through transformed SpriteBatch calls and route native Display page actions to Port.Hooks.DesktopDisplay",
-                        "original game coordinates and Settings actions remain intact while imported art retains source detail"),
+                        "preserve original game coordinates and artwork detail, and bind Settings checkboxes to their original items across subpages"),
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.menu.MenuLevel::Draw/Update; SceneEdit.scene.SceneMgr::DrawLayers",
                         OriginalHash,
@@ -296,8 +298,8 @@ public static class GameplayPatcher
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.hud.HUD::Draw; VikingHUD::DrawMoonHealthBox; ZombiesWP7.TouchMgr::Update/DrawThumbpads",
                         OriginalHash,
-                        "apply the saved safe-area margins to the shared player HUD, moon health, fixed stick centers and pause draw/hit position",
-                        "mobile defaults on, desktop defaults off; relative touch origins and the gameplay viewport remain full-screen"),
+                        "apply safe-area margins and enlarge the player stats and pause glyph in portrait",
+                        "mobile safe area defaults on, desktop defaults off; landscape HUD sizes and relative touch origins retain their original geometry"),
                     new PatchRecord("gameplay-call", OriginalHash,
                         "IMAK3Z0MB1EGAEM.map.MapMan::DrawClassicMapOverlay(SpriteBatch)",
                         OriginalHash,
@@ -755,6 +757,7 @@ public static class GameplayPatcher
                 throw new PreparationException($"Safe area HUD anchor differs at IL_{offset:x4}.");
             hud.Body.GetILProcessor().InsertAfter(anchor, Instruction.Create(OpCodes.Call, Target(hook)));
         }
+        PatchTopHud(module, display, hud, draw);
         var moon = module.Types.Single(type => type.FullName == "Viking_x86.vikinggame.hud.VikingHUD")
             .Methods.Single(method => method.Name == "DrawMoonHealthBox");
         var bottomEdges = moon.Body.Instructions.Where(item => item.OpCode == OpCodes.Ldfld &&
@@ -783,6 +786,125 @@ public static class GameplayPatcher
                     call.DeclaringType.FullName == "Port.Hooks.DesktopDisplay" && call.Name == hook) != count)
                 throw new PreparationException($"Safe area {type}.{method}/{hook} postcondition failed.");
         }
+    }
+
+    private static void PatchTopHud(ModuleDefinition module, Mono.Cecil.TypeDefinition display,
+        Mono.Cecil.MethodDefinition hud, Mono.Cecil.MethodDefinition touchOverlay)
+    {
+        var batch = hud.Body.Instructions.Single(item => item.Offset == 0x0040);
+        if (batch.OpCode != OpCodes.Callvirt || batch.Operand is not MethodReference begin ||
+            begin.FullName != "System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState)")
+            throw new PreparationException("Top HUD batch anchor differs.");
+        var glyphSize = touchOverlay.Body.Instructions.Single(item => item.Offset == 0x0041);
+        if (glyphSize.OpCode != OpCodes.Ldc_R4 || !Equals(glyphSize.Operand, 6f))
+            throw new PreparationException("Pause glyph size anchor differs.");
+
+        var beginTransformed = module.ImportReference(display.Methods.Single(method => method.Name == "Begin" &&
+            method.Parameters.Count == 8 && method.Parameters[^1].ParameterType.FullName == "Microsoft.Xna.Framework.Matrix"));
+        var sceneSize = module.ImportReference(display.Methods.Single(method => method.Name == "get_SceneSize"));
+        var hudMargin = module.ImportReference(display.Methods.Single(method => method.Name == "get_HudMargin"));
+        var matrix = beginTransformed.Parameters[^1].ParameterType;
+        var vector = sceneSize.ReturnType;
+        var number = module.TypeSystem.Single;
+        var x = new FieldReference("X", number, vector);
+        var y = new FieldReference("Y", number, vector);
+        // Append a type so the game's original method tokens retain their order.
+        var topHud = new Mono.Cecil.TypeDefinition("Port", "TopHudLayout",
+            Mono.Cecil.TypeAttributes.NotPublic | Mono.Cecil.TypeAttributes.Abstract | Mono.Cecil.TypeAttributes.Sealed,
+            module.TypeSystem.Object);
+        module.Types.Add(topHud);
+        var scale = new Mono.Cecil.MethodDefinition("TopHudScale",
+            Mono.Cecil.MethodAttributes.Assembly | Mono.Cecil.MethodAttributes.Static, number);
+        topHud.Methods.Add(scale);
+        var size = new VariableDefinition(vector);
+        scale.Body.Variables.Add(size);
+        var il = scale.Body.GetILProcessor();
+        var originalSize = il.Create(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, sceneSize);
+        il.Emit(OpCodes.Stloc, size);
+        il.Emit(OpCodes.Ldloca, size);
+        il.Emit(OpCodes.Ldfld, y);
+        il.Emit(OpCodes.Ldloca, size);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ble_Un_S, originalSize);
+        il.Emit(OpCodes.Ldc_R4, 1.5f);
+        il.Emit(OpCodes.Ret);
+        il.Append(originalSize);
+        il.Emit(OpCodes.Ret);
+
+        var transform = new Mono.Cecil.MethodDefinition("TopHudTransform",
+            Mono.Cecil.MethodAttributes.Assembly | Mono.Cecil.MethodAttributes.Static, matrix);
+        transform.Parameters.Add(new ParameterDefinition(number));
+        topHud.Methods.Add(transform);
+        var viewport = new VariableDefinition(vector);
+        var margin = new VariableDefinition(vector);
+        var factor = new VariableDefinition(number);
+        var result = new VariableDefinition(matrix);
+        foreach (var local in new[] { viewport, margin, factor, result })
+            transform.Body.Variables.Add(local);
+        var createScale = new MethodReference("CreateScale", matrix, matrix);
+        for (var i = 0; i < 3; i++) createScale.Parameters.Add(new ParameterDefinition(number));
+        var max = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Max), [typeof(float), typeof(float)])!);
+        var clamp = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Clamp), [typeof(float), typeof(float), typeof(float)])!);
+        var nameWidth = hud.DeclaringType.Fields.Single(field => field.Name == "playerNameWidth");
+        il = transform.Body.GetILProcessor();
+        // Fit long names before the pause region while preserving the safe-area inset.
+        il.Emit(OpCodes.Call, sceneSize);
+        il.Emit(OpCodes.Stloc, viewport);
+        il.Emit(OpCodes.Call, hudMargin);
+        il.Emit(OpCodes.Stloc, margin);
+        il.Emit(OpCodes.Ldloca, viewport);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ldloca, margin);
+        il.Emit(OpCodes.Ldfld, x);
+        il.Emit(OpCodes.Ldc_R4, 2f);
+        il.Emit(OpCodes.Mul);
+        il.Emit(OpCodes.Sub);
+        il.Emit(OpCodes.Ldc_R4, 78f); // Pause inset, hit radius and gap.
+        il.Emit(OpCodes.Sub);
+        il.Emit(OpCodes.Ldc_R4, 225f); // Right edge of the score.
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_R4, 3f); // Name text scale.
+        il.Emit(OpCodes.Mul);
+        il.Emit(OpCodes.Ldc_R4, 43f); // Lives alignment offset.
+        il.Emit(OpCodes.Add);
+        il.Emit(OpCodes.Call, max);
+        il.Emit(OpCodes.Div);
+        il.Emit(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, scale);
+        il.Emit(OpCodes.Call, clamp);
+        il.Emit(OpCodes.Stloc, factor);
+        il.Emit(OpCodes.Ldloc, factor);
+        il.Emit(OpCodes.Ldloc, factor);
+        il.Emit(OpCodes.Ldc_R4, 1f);
+        il.Emit(OpCodes.Call, createScale);
+        il.Emit(OpCodes.Stloc, result);
+        foreach (var (axis, translation) in new[] { (x, "M41"), (y, "M42") })
+        {
+            il.Emit(OpCodes.Ldloca, result);
+            il.Emit(OpCodes.Ldloca, margin);
+            il.Emit(OpCodes.Ldfld, axis);
+            il.Emit(OpCodes.Ldc_R4, 1f);
+            il.Emit(OpCodes.Ldloc, factor);
+            il.Emit(OpCodes.Sub);
+            il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Stfld, new FieldReference(translation, number, matrix));
+        }
+        il.Emit(OpCodes.Ldloc, result);
+        il.Emit(OpCodes.Ret);
+
+        // Use the existing scene-transform Begin overload just for the player stats batch.
+        il = hud.Body.GetILProcessor();
+        for (var i = 0; i < 4; i++) il.InsertBefore(batch, il.Create(OpCodes.Ldnull));
+        il.InsertBefore(batch, il.Create(OpCodes.Ldsfld, nameWidth));
+        il.InsertBefore(batch, il.Create(OpCodes.Call, transform));
+        batch.OpCode = OpCodes.Call;
+        batch.Operand = beginTransformed;
+
+        il = touchOverlay.Body.GetILProcessor();
+        var pauseScale = il.Create(OpCodes.Call, scale);
+        il.InsertAfter(glyphSize, pauseScale);
+        il.InsertAfter(pauseScale, il.Create(OpCodes.Mul));
     }
 
     private static void PatchTouchOverlays(ModuleDefinition module, ModuleDefinition hooks)
@@ -1026,8 +1148,9 @@ public static class GameplayPatcher
             edge.Operand = Target("EndlessMaskBottomEdge", 0);
         }
 
-        var click = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c4);
+        var settings = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings");
+        var click = settings.Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c4);
+        PatchSettingsCheckboxItems(settings, click);
         var first = click.Body.Instructions.First();
         if (first.OpCode != OpCodes.Ldarg_1 || click.Parameters.Count != 1 ||
             click.Parameters[0].ParameterType.FullName != "System.String")
@@ -1039,8 +1162,7 @@ public static class GameplayPatcher
         il.InsertBefore(first, il.Create(OpCodes.Brfalse, first));
         il.InsertBefore(first, il.Create(OpCodes.Ret));
 
-        var cancel = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c5);
+        var cancel = settings.Methods.Single(method => method.MetadataToken.ToInt32() == 0x060002c5);
         var cancelFirst = cancel.Body.Instructions.First();
         if (cancelFirst.OpCode != OpCodes.Ldsfld || cancel.Parameters.Count != 0)
             throw new PreparationException("Original Settings.Cancel anchor differs.");
@@ -1065,14 +1187,48 @@ public static class GameplayPatcher
         il.InsertBefore(itemClickFirst, il.Create(OpCodes.Ret));
     }
 
+    private static void PatchSettingsCheckboxItems(Mono.Cecil.TypeDefinition settings, Mono.Cecil.MethodDefinition click)
+    {
+        var items = settings.BaseType.Resolve().Fields.Single(field => field.Name == "item");
+        var constructor = settings.Methods.Single(method => method.IsConstructor && !method.IsStatic);
+        var end = constructor.Body.Instructions.Last();
+        if (end.OpCode != OpCodes.Ret || end.Previous.OpCode != OpCodes.Stfld ||
+            end.Previous.Operand is not FieldReference assigned || assigned.FullName != items.FullName)
+            throw new PreparationException("Original Settings checkbox initialization differs.");
+
+        // Subpages replace MenuLevel.item. Keep the constructor's array for the legacy indexed handlers.
+        var originalItems = new Mono.Cecil.FieldDefinition(SettingsCheckboxItemsField,
+            Mono.Cecil.FieldAttributes.Private | Mono.Cecil.FieldAttributes.InitOnly, items.FieldType);
+        settings.Fields.Add(originalItems);
+        var il = constructor.Body.GetILProcessor();
+        il.InsertBefore(end, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(end, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(end, il.Create(OpCodes.Ldfld, items));
+        il.InsertBefore(end, il.Create(OpCodes.Stfld, originalItems));
+
+        var setFromPlayer = settings.Methods.Single(method => method.Name == "SetFromPlayer");
+        foreach (var (method, expectedReads) in new[] { (click, 20), (setFromPlayer, 5) })
+        {
+            var reads = method.Body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Ldfld &&
+                instruction.Operand is FieldReference field && field.FullName == items.FullName).ToArray();
+            if (reads.Length != expectedReads)
+                throw new PreparationException($"Original Settings.{method.Name} checkbox reads differ.");
+            foreach (var read in reads) read.Operand = originalItems;
+        }
+    }
+
     private static void VerifyDisplay(ModuleDefinition module)
     {
         var draw = module.Types.Single(type => type.FullName == "ZombiesWP7.Game1")
             .Methods.Single(method => method.Name == "Draw");
-        var click = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.Name == "Click");
-        var cancel = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings")
-            .Methods.Single(method => method.Name == "Cancel");
+        var settings = module.Types.Single(type => type.FullName == "IMAK3Z0MB1EGAEM.menu.Settings");
+        var click = settings.Methods.Single(method => method.Name == "Click");
+        var cancel = settings.Methods.Single(method => method.Name == "Cancel");
+        foreach (var (method, expectedReads) in new[]
+                 { (click, 20), (settings.Methods.Single(method => method.Name == "SetFromPlayer"), 5) })
+            if (method.Body.Instructions.Count(instruction => instruction.OpCode == OpCodes.Ldfld &&
+                instruction.Operand is FieldReference field && field.Name == SettingsCheckboxItemsField) != expectedReads)
+                throw new PreparationException($"Settings.{method.Name} checkbox binding postcondition failed.");
         foreach (var name in new[] { "BeginFrame", "EndFrame" })
             if (draw.Body.Instructions.Count(item => item.Operand is MethodReference method &&
                 method.DeclaringType.FullName == "Port.Hooks.DesktopDisplay" && method.Name == name) != 1)

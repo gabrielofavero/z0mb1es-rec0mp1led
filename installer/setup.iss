@@ -1,6 +1,6 @@
 #define RepoRoot ".."
 #define Payload "out\payload"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 
 [Setup]
 AppId={{F393AB61-549B-416A-B34E-E1AB2E96AF07}
