@@ -49,6 +49,8 @@ public sealed class MainActivity : SDLActivity
 
     protected override void Main()
     {
+        // SDL enters through Java, so the runtime has no managed entry assembly for the version label.
+        Assembly.SetEntryAssembly(typeof(MainActivity).Assembly);
         SDL.SDL_SetHint("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
         SDL.SDL_SetHint(SDL.SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL.SDL_SetHint(SDL.SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
